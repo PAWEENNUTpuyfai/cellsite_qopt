@@ -1,0 +1,11 @@
+# นำเข้าเสาจากไฟล์ (พิกัดเมตร x/y) — แก้ path และชื่อคอลัมน์ให้ตรงกับข้อมูลของคุณ
+experiment:
+  name: file_xy
+
+network:
+  source: file
+  file:
+    path: data/sites_example.csv
+    coords: xy
+    columns: {site_id: site_id, sector_id: sector_id, x: x_m, y: y_m, height: height_m, azimuth: azimuth_deg, tilt: tilt_deg}
+    select: {max_sectors: 6}

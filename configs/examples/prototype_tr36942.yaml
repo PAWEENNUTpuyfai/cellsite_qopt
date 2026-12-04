@@ -1,0 +1,15 @@
+# ค่าชุดเดิมก่อนเพิ่ม ns-3 (ต้นแบบ quantum_power_control_v2): สูตร TR 36.942 ใน Python, ISD 4000 m
+# ใช้รันซ้ำผลเก่า — ns-3 ยังใช้ตรวจคำตอบ (validation) ได้ ซึ่งจะเห็นว่า TR 36.942 ทำนาย path loss ต่ำกว่า UMa ราว 9 dB
+experiment:
+  name: prototype_tr36942
+
+network:
+  random:
+    isd_m: 4000
+
+channel:
+  model: 3gpp_analytic
+  pathloss: tr36942_macro
+
+encoding:
+  unbalanced: {lambda1: 20.0, lambda2: 100.0}

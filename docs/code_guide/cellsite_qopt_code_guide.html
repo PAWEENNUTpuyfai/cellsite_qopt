@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>cellsite_qopt — คู่มือการทำงานของโค้ด</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root {
+    --ink: #1b1f24; --muted: #57606a; --line: #d0d7de; --soft: #f4f6f8;
+    --accent: #0b5cad; --accent-soft: #e8f1fb; --warn: #9a6700; --warn-soft: #fff8e1;
+    --ok: #1a7f37; --code: #f6f8fa;
+  }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Leelawadee UI", "Leelawadee", Tahoma, sans-serif; color: var(--ink);
+         font-size: 10.2pt; line-height: 1.62; margin: 0; background: #fff; }
+  h1, h2, h3, h4 { line-height: 1.3; color: var(--ink); }
+  h1 { font-size: 19pt; margin: 9mm 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--accent); }
+  h2 { font-size: 13.5pt; margin: 7mm 0 2.5mm; color: var(--accent); }
+  h3 { font-size: 11.2pt; margin: 5mm 0 2mm; }
+  h4 { font-size: 10.4pt; margin: 3.5mm 0 1.5mm; color: var(--muted); }
+  p { margin: 0 0 2.4mm; }
+  ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+  li { margin-bottom: 0.8mm; }
+  code, pre, .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+  code { font-size: 8.9pt; background: var(--code); border: 1px solid #e3e7eb; border-radius: 3px; padding: 0 3px; }
+  pre { font-size: 8.4pt; line-height: 1.45; background: var(--code); border: 1px solid var(--line);
+        border-left: 3px solid var(--accent); border-radius: 4px; padding: 2.5mm 3mm; margin: 1.5mm 0 3mm;
+        white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  table { border-collapse: collapse; width: 100%; margin: 1.5mm 0 3.5mm; font-size: 9pt; }
+  tr { page-break-inside: avoid; }
+  h1, h2, h3, h4 { page-break-after: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.3mm 2mm; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  td code, th code { font-size: 8.3pt; }
+  .eq { font-family: "Cambria Math", Cambria, "Times New Roman", serif; font-size: 11pt; background: #fbfcfd;
+        border: 1px dashed var(--line); border-radius: 4px; padding: 2mm 4mm; margin: 1.5mm 0 3mm; text-align: center;
+        page-break-inside: avoid; }
+  .note { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 2mm 3.5mm; margin: 2mm 0 3.5mm;
+          border-radius: 3px; page-break-inside: avoid; }
+  .warn { background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 2mm 3.5mm; margin: 2mm 0 3.5mm;
+          border-radius: 3px; page-break-inside: avoid; }
+  .new { display: inline-block; font-size: 7.5pt; font-weight: 700; color: #fff; background: var(--ok);
+         border-radius: 3px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+  .file { font-family: Consolas, monospace; font-size: 9.6pt; color: var(--accent); }
+  .muted { color: var(--muted); }
+  .pb { page-break-before: always; }
+  .pb > h1:first-child, .cover h1 { margin-top: 0; }
+  .avoid { page-break-inside: avoid; }
+  .cols { display: flex; gap: 5mm; }
+  .cols > div { flex: 1; }
+
+  /* ปก */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .kicker { color: var(--accent); font-weight: 700; letter-spacing: .5px; font-size: 11pt; }
+  .cover h1 { font-size: 28pt; border: 0; margin: 3mm 0 2mm; padding: 0; }
+  .cover .sub { font-size: 13pt; color: var(--muted); margin-bottom: 10mm; }
+  .cover .meta { border-top: 1px solid var(--line); padding-top: 4mm; font-size: 10pt; color: var(--muted); }
+  .cover .meta b { color: var(--ink); }
+  .cover .chips span { display: inline-block; border: 1px solid var(--line); border-radius: 20px; padding: 1mm 3.5mm;
+                       margin: 0 2mm 2mm 0; font-size: 9.5pt; background: var(--soft); }
+
+  /* สารบัญ */
+  .toc ol { list-style: none; padding-left: 0; columns: 2; column-gap: 8mm; }
+  .toc li { margin-bottom: 1.4mm; break-inside: avoid; }
+  .toc li span { color: var(--accent); font-weight: 700; display: inline-block; width: 8mm; }
+
+  /* แผนภาพ pipeline */
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; margin: 2mm 0 4mm; page-break-inside: avoid; }
+  .flow .st { border: 1px solid var(--line); border-radius: 5px; padding: 2mm 2.5mm; background: #fff; font-size: 8.8pt; line-height: 1.45; }
+  .flow .st b { display: block; color: var(--accent); font-size: 9.4pt; }
+  .flow .st.ns3 { border-color: var(--ok); background: #f0faf3; }
+  .flow .st.ns3 b { color: var(--ok); }
+  .flow .st .f { font-family: Consolas, monospace; font-size: 7.9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ================================================================ ปก -->
+<section class="cover">
+  <div class="kicker">CELLSITE_QOPT · คู่มือการทำงานของโค้ด</div>
+  <h1>การหาค่ากำลังส่งที่เหมาะสมของ cell site<br>ด้วยวิธีดั้งเดิม ควอนตัม และ ns-3</h1>
+  <div class="sub">อธิบายทุกไฟล์ในโฟลเดอร์ <span class="mono">D:\cell site\cellsite_qopt</span>: ทำอะไร รับอะไร คืนอะไร คำนวณด้วยสูตรใด และเชื่อมกันอย่างไร</div>
+  <div class="chips">
+    <span>Python 3.13 · numpy · scipy · pandas</span><span>ns-3-dev (WSL2 Ubuntu 24.04)</span>
+    <span>Qiskit / Aer / IBM Runtime (ไม่บังคับ)</span><span>28 tests</span>
+  </div>
+  <div class="meta">
+    <p><b>ฉบับ:</b> 25 พฤศจิกายน 2026 — หลังเพิ่มการใช้ ns-3 (คำนวณ channel gain และตรวจคำตอบด้วยการจำลอง LTE)</p>
+    <p><b>เอกสารประกอบอื่น:</b> <span class="mono">README.md</span> (ภาพรวม/วิธีรัน), <span class="mono">docs/CONFIG_GUIDE.md</span> (ทุกค่าใน config),
+       <span class="mono">docs/TODO_TO_RUN.md</span> (ns-3 / IBM), <span class="mono">docs/EXTENDING.md</span> (เพิ่มวิธีใหม่)</p>
+    <p><b>สร้าง PDF ใหม่:</b> <span class="mono">python docs/code_guide/build_pdf.py</span></p>
+  </div>
+</section>
+
+<!-- ================================================================ สารบัญ -->
+<section class="toc pb">
+  <h1>สารบัญ</h1>
+  <ol>
+    <li><span>1</span>ภาพรวมระบบและลำดับขั้น</li>
+    <li><span>2</span>โครงสร้างไฟล์ทั้งหมด</li>
+    <li><span>3</span>จุดเริ่ม: run.py, sweep.py, config.py</li>
+    <li><span>4</span>เครื่องมือกลาง: utils.py</li>
+    <li><span>5</span>ขั้น 1 เครือข่าย: network/</li>
+    <li><span>6</span>ขั้น 2 ช่องสัญญาณ: channel/</li>
+    <li><span>7</span>ส่วน ns-3 (Python): qcellopt/ns3/</li>
+    <li><span>8</span>ส่วน ns-3 (C++): cellsite-ns3.cc</li>
+    <li><span>9</span>ขั้น 3 โจทย์: problem/</li>
+    <li><span>10</span>ขั้น 4 และ 6 วิธีดั้งเดิม: classical/</li>
+    <li><span>11</span>QUBO และ Ising: qubo.py</li>
+    <li><span>12</span>ขั้น 5 encoding และ penalty: encoding/</li>
+    <li><span>13</span>ขั้น 7 ควอนตัม: quantum/</li>
+    <li><span>14</span>ตัวชี้วัด: metrics.py</li>
+    <li><span>15</span>ขั้น 8 ตรวจด้วย ns-3: ns3/validate.py</li>
+    <li><span>16</span>ตัวคุมลำดับ: experiments/pipeline.py, viz.py</li>
+    <li><span>17</span>ไฟล์ config และข้อมูล</li>
+    <li><span>18</span>การทดสอบ: tests/test_core.py</li>
+    <li><span>19</span>ตัวอย่างผลจริง (ค่าตั้งต้น)</li>
+    <li><span>20</span>ข้อจำกัดและข้อควรระวัง</li>
+  </ol>
+</section>
+
+<!-- ================================================================ 1 -->
+<section class="pb">
+<h1>1. ภาพรวมระบบและลำดับขั้น</h1>
+
+<h3>โจทย์</h3>
+<p>เครือข่ายมี <b>n</b> sector แต่ละ sector <i>i</i> เลือกกำลังส่งได้จาก <b>L</b> ระดับ (ค่าตั้งต้น 37, 40, 43 dBm) ต้องการ <b>ใช้พลังงานรวมน้อยที่สุด</b>
+โดยที่ทุกจุดทดสอบ (test point) <i>u</i> ยังได้ SINR ไม่ต่ำกว่าเป้า Γ</p>
+<div class="eq">min<sub>k<sub>1</sub>…k<sub>n</sub></sub> &nbsp;Σ<sub>i</sub> cost<sub>i</sub>(k<sub>i</sub>) &nbsp;&nbsp; s.t. &nbsp;
+  SINR<sub>u</sub> = g<sub>u,s</sub>p<sub>s</sub> / ( Σ<sub>j≠s</sub> g<sub>u,j</sub>p<sub>j</sub> + N<sub>0</sub> ) ≥ Γ &nbsp; ทุก u,&nbsp; p<sub>i</sub> = levels[k<sub>i</sub>]</div>
+<p><i>s</i> คือ sector ที่ให้บริการจุด <i>u</i>, <i>g<sub>u,j</sub></i> คือ channel gain เชิงเส้นจาก sector <i>j</i> ไปยังจุด <i>u</i> (antenna gain − path loss + shadowing)
+และ <i>N<sub>0</sub></i> คือ noise ความร้อน เมื่อคูณตัวส่วนข้ามไป เงื่อนไข SINR จะเป็น<b>อสมการเชิงเส้นใน p</b> ทำให้เขียนเป็น MILP และ QUBO ได้ตรง ๆ</p>
+
+<h3>ลำดับขั้น (ฟังก์ชัน <code>run_experiment</code> ใน <span class="file">qcellopt/experiments/pipeline.py</span>)</h3>
+<div class="flow">
+  <div class="st"><b>1 network</b>สร้าง/นำเข้าเสา + sector, วางจุดทดสอบ<div class="f">network/sites.py, test_points.py</div></div>
+  <div class="st ns3"><b>2 channel</b>gain g[u,j] จาก <u>ns-3</u> (ค่าตั้งต้น) หรือสูตร 3GPP ใน Python; ไม่มี ns-3 → สำรองอัตโนมัติ<div class="f">channel/, ns3/__init__.py, cellsite-ns3 --mode=gain</div></div>
+  <div class="st"><b>3 problem</b>ระดับกำลังส่ง, ค่าพลังงานต่อระดับ, noise, Γ<div class="f">problem/__init__.py</div></div>
+  <div class="st"><b>4 classical</b>brute force, MILP, max power, greedy → คำตอบอ้างอิง<div class="f">classical/__init__.py</div></div>
+  <div class="st"><b>5 QUBO</b>encoding + penalty → QUBO; ตรวจว่า ground state = คำตอบจริง<div class="f">encoding/, qubo.py</div></div>
+  <div class="st"><b>6 classical บน QUBO</b>simulated annealing บน QUBO เดียวกับควอนตัม<div class="f">classical/ (sa_qubo)</div></div>
+  <div class="st"><b>7 quantum</b>ทุก p: train γ,β → sample → ตัวชี้วัด → นับเกต → QASM<div class="f">quantum/, metrics.py</div></div>
+  <div class="st ns3"><b>8 validate</b>เอากำลังส่งของทุกวิธีไป<u>จำลอง LTE ใน ns-3</u> วัด SINR จริง; เทียบ gain กับ ns-3<div class="f">ns3/validate.py, cellsite-ns3 --mode=lte</div></div>
+  <div class="st"><b>9 save</b>results.json, summary.csv, ns3_validation.csv, network.png, *.qasm<div class="f">results/&lt;name&gt;_&lt;เวลา&gt;/</div></div>
+</div>
+
+<h3>หลักการออกแบบที่ใช้ทั้งโปรเจกต์</h3>
+<ul>
+  <li><b>ทุกจุดเลือกวิธีได้จาก YAML</b>: ฟังก์ชัน/คลาสแต่ละแบบลงทะเบียนใน <code>Registry</code> ด้วยชื่อ แล้ว pipeline เรียกตามชื่อที่อยู่ใน config (ดูหัวข้อ 4)</li>
+  <li><b>ส่วนที่ต้องพึ่งของภายนอกไม่ทำให้ทั้งการทดลองล้ม</b>: ไม่มี Qiskit → ใช้ numpy จำลอง QAOA; ไม่มี ns-3 → ใช้สูตร Python และข้ามขั้นตรวจ;
+      ทุกการข้ามถูกบันทึกใน <code>results.json → skipped</code></li>
+  <li><b>ข้อตกลงบิตเดียวทั้งระบบ</b>: ตัวแปร x<sub>v</sub> อยู่บนคิวบิต v และ index ของสถานะ = Σ x<sub>v</sub>2<sup>v</sup> (little-endian แบบ Qiskit)</li>
+  <li><b>ตรวจตัวเองเสมอ</b>: QUBO ตรวจ ground state เทียบ brute force; numpy QAOA ตรวจเทียบ Qiskit; gain ของ ns-3 ตรวจเทียบสูตร Python; SINR ของ ns-3 LTE ตรวจเทียบสูตร SINR</li>
+</ul>
+
+<div class="note"><b>ส่วนที่เพิ่มในฉบับนี้</b> <span class="new">NEW</span> — ขั้น 2 (ค่าตั้งต้นให้ ns-3 คำนวณ gain) และขั้น 8 (จำลอง LTE ใน ns-3 เพื่อตรวจคำตอบ)
+ภาพการทำงานระหว่าง Windows กับ WSL อยู่ในหัวข้อ 7</div>
+</section>
+
+<!-- ================================================================ 2 -->
+<section>
+<h1>2. โครงสร้างไฟล์ทั้งหมด</h1>
+<table>
+<tr><th style="width:36%">ไฟล์</th><th style="width:8%">บรรทัด</th><th>หน้าที่</th></tr>
+<tr><td><code>run.py</code></td><td>23</td><td>รันการทดลองหนึ่งครั้งจาก config</td></tr>
+<tr><td><code>sweep.py</code></td><td>65</td><td>รันหลายการทดลองแบบตาราง (grid × seeds) แล้วรวมผลเป็น <code>sweep_summary.csv</code></td></tr>
+<tr><td><code>qcellopt/__init__.py</code></td><td>7</td><td>docstring ภาพรวมแพ็กเกจ, <code>__version__</code></td></tr>
+<tr><td><code>qcellopt/config.py</code></td><td>65</td><td>โหลด YAML: ค่าตั้งต้น → ไฟล์ผู้ใช้ → <code>--set</code>; resolve path</td></tr>
+<tr><td><code>qcellopt/utils.py</code></td><td>99</td><td>Registry, Timer, ข้อยกเว้น, แปลงหน่วย dBm↔W, บิต↔index, แปลงเป็น JSON</td></tr>
+<tr><td><code>qcellopt/network/sites.py</code></td><td>207</td><td><code>Sector</code>, <code>Network</code>; สร้างเสาแบบสุ่ม (hex/line/uniform) หรือจากไฟล์</td></tr>
+<tr><td><code>qcellopt/network/test_points.py</code></td><td>52</td><td>วางจุดทดสอบ: boresight / random / file</td></tr>
+<tr><td><code>qcellopt/channel/__init__.py</code></td><td>40</td><td><code>compute_channel</code> (เลือกโมเดล + fallback + serving), <code>noise_w</code></td></tr>
+<tr><td><code>qcellopt/channel/analytic.py</code></td><td>84</td><td>สูตร path loss 3GPP 4 แบบ + สายอากาศ sector 3GPP</td></tr>
+<tr><td><code>qcellopt/channel/ns3.py</code> <span class="new">NEW</span></td><td>31</td><td>โมเดล <code>ns3_run</code> (เรียก ns-3) และ <code>ns3_file</code> (อ่านไฟล์)</td></tr>
+<tr><td><code>qcellopt/ns3/__init__.py</code> <span class="new">NEW</span></td><td>177</td><td><code>Ns3Runner</code>: หา ns-3, ติดตั้ง/build อัตโนมัติ, รันผ่าน WSL; ส่งออก/อ่าน CSV</td></tr>
+<tr><td><code>qcellopt/ns3/validate.py</code> <span class="new">NEW</span></td><td>134</td><td>ขั้น 8: จำลอง LTE ด้วยคำตอบของทุกวิธี; เทียบ gain</td></tr>
+<tr><td><code>ns3/cellsite-ns3/cellsite-ns3.cc</code> <span class="new">NEW</span></td><td>676</td><td>โปรแกรม ns-3 (C++) โหมด gain และ lte + คลาสสายอากาศ</td></tr>
+<tr><td><code>qcellopt/problem/__init__.py</code></td><td>108</td><td><code>PowerControlProblem</code>: SINR, cost, feasible, เงื่อนไขเชิงเส้น</td></tr>
+<tr><td><code>qcellopt/classical/__init__.py</code></td><td>142</td><td>brute_force, milp, max_power, greedy, sa_qubo</td></tr>
+<tr><td><code>qcellopt/qubo.py</code></td><td>110</td><td>คลาส <code>QUBO</code>: สร้างพจน์, เมทริกซ์, คำนวณค่า, หา minimum, แปลง Ising</td></tr>
+<tr><td><code>qcellopt/encoding/encodings.py</code></td><td>185</td><td>one_hot, unary, binary</td></tr>
+<tr><td><code>qcellopt/encoding/penalties.py</code></td><td>39</td><td>unbalanced, slack, none</td></tr>
+<tr><td><code>qcellopt/encoding/__init__.py</code></td><td>56</td><td><code>build_qubo</code>: objective + validity + SINR → QUBO</td></tr>
+<tr><td><code>qcellopt/quantum/ansatz.py</code></td><td>210</td><td>QAOA (X/XY mixer, W state, numpy simulator), HEA</td></tr>
+<tr><td><code>qcellopt/quantum/backends.py</code></td><td>177</td><td>numpy, statevector, aer, ibm; นับเกต</td></tr>
+<tr><td><code>qcellopt/quantum/train.py</code></td><td>69</td><td>หาพารามิเตอร์: expectation / CVaR, scipy optimizers / SPSA</td></tr>
+<tr><td><code>qcellopt/metrics.py</code></td><td>45</td><td>P(valid), P(feasible), P(optimal), best, gap</td></tr>
+<tr><td><code>qcellopt/experiments/pipeline.py</code></td><td>298</td><td>ลำดับขั้น 1–9, ตารางสรุป</td></tr>
+<tr><td><code>qcellopt/experiments/viz.py</code></td><td>34</td><td>วาด <code>network.png</code></td></tr>
+<tr><td><code>tests/test_core.py</code>, <code>pytest.ini</code></td><td>166</td><td>28 tests (2 ต้องมี ns-3, 3 ต้องมี Qiskit)</td></tr>
+<tr><td><code>configs/*.yaml</code></td><td></td><td>ค่าตั้งต้น, ตัวอย่าง 5 ไฟล์, sweep 2 ไฟล์ (หัวข้อ 17)</td></tr>
+<tr><td><code>data/sites_example.csv</code></td><td></td><td>ตัวอย่างไฟล์เสา (พิกัดเมตร)</td></tr>
+<tr><td><code>docs/</code></td><td></td><td>คู่มือ markdown 3 ไฟล์, PDF ภาพรวมเดิม, PDF ฉบับนี้ + ต้นฉบับ HTML</td></tr>
+</table>
+<p class="muted">หมายเหตุ: <code>ns3/cellsite-gain.cc</code> (โครงร่างเดิมที่ยังไม่เคยคอมไพล์) ถูกแทนที่ด้วย <code>ns3/cellsite-ns3/cellsite-ns3.cc</code></p>
+</section>
+
+<!-- ================================================================ 3 -->
+<section>
+<h1>3. จุดเริ่ม: run.py, sweep.py, config.py</h1>
+
+<h3><span class="file">run.py</span></h3>
+<p>รับอาร์กิวเมนต์ <code>-c</code> (ไฟล์ config), <code>--set key=value</code> (ใช้ได้หลายครั้ง), <code>-o</code> (โฟลเดอร์ผล) → เรียก <code>load_config</code> → <code>run_experiment</code>
+→ พิมพ์ <code>summary_table</code> บรรทัดแรกตั้ง <code>sys.stdout</code> เป็น UTF-8 เพื่อให้พิมพ์ภาษาไทยบน Windows console ได้</p>
+<pre>python run.py                                        # configs/default.yaml
+python run.py -c configs/examples/ns3_full.yaml
+python run.py --set channel.model=3gpp_analytic --set quantum.ansatz.reps=[1,2]</pre>
+
+<h3><span class="file">sweep.py</span></h3>
+<p>อ่าน <code>sweep.grid</code> (dict ของ key → ลิสต์ค่า) และ <code>sweep.seeds</code> แล้วสร้างทุกการจับคู่ด้วย <code>itertools.product(seeds, combos)</code>
+แต่ละครั้ง deep-copy config, ตั้งค่าด้วย <code>set_dotted</code>, รันด้วย <code>safe_run</code> (จับ exception แล้วคืน <code>{"error": ...}</code> แทนการล้ม)
+และเก็บทุกแถวของ <code>summary_table</code> พร้อมค่าที่ sweep, จำนวนคิวบิต, ผลตรวจ ground state, เวลาสร้าง QUBO ลง <code>sweep_summary.csv</code>
+ผลของ ns-3 (<code>ns3_min_sinr_db</code>, <code>ns3_feasible</code>) ติดมาด้วยอัตโนมัติเพราะอยู่ใน <code>summary_table</code></p>
+
+<h3><span class="file">qcellopt/config.py</span></h3>
+<table>
+<tr><th>ฟังก์ชัน</th><th>ทำงาน</th></tr>
+<tr><td><code>load_config(path, overrides)</code></td><td>อ่าน <code>configs/default.yaml</code> → <code>deep_update</code> ด้วยไฟล์ผู้ใช้ → ใช้ <code>--set</code> ทีละรายการ</td></tr>
+<tr><td><code>deep_update(base, upd)</code></td><td>รวม dict แบบลึก: ถ้าทั้งสองฝั่งเป็น dict ให้รวมต่อ ไม่เช่นนั้นแทนที่ (deepcopy) — ไฟล์ผู้ใช้จึงเขียนเฉพาะค่าที่ต่าง</td></tr>
+<tr><td><code>parse_override("a.b=v")</code></td><td>แยก key/value แล้วแปลงค่าด้วย <code>yaml.safe_load</code> → ได้ตัวเลข ลิสต์ <code>[1,2]</code> true/false null ตามชนิดจริง</td></tr>
+<tr><td><code>get_dotted / set_dotted</code></td><td>อ่าน/เขียนค่าใน dict ด้วย key แบบจุด สร้าง dict ระหว่างทางเมื่อยังไม่มี</td></tr>
+<tr><td><code>resolve_path(p)</code></td><td>path สัมพัทธ์นับจากโฟลเดอร์โปรเจกต์ (<code>PROJECT_ROOT</code>) ไม่ใช่โฟลเดอร์ที่สั่งรัน</td></tr>
+<tr><td><code>dump_config(cfg, path)</code></td><td>บันทึก config ที่ใช้จริงเป็น <code>config_resolved.yaml</code> ในโฟลเดอร์ผล → รันซ้ำได้</td></tr>
+</table>
+</section>
+
+<!-- ================================================================ 4 -->
+<section>
+<h1>4. เครื่องมือกลาง: utils.py</h1>
+<table>
+<tr><th style="width:30%">ส่วน</th><th>รายละเอียด</th></tr>
+<tr><td><code>Registry(kind)</code></td><td>dict ที่มี decorator <code>register(name, **attrs)</code> ติดแอตทริบิวต์เพิ่มได้ (เช่น <code>needs_qubo=True</code> ของ baseline) และ
+<code>get_or_raise(name)</code> ที่บอกตัวเลือกที่มีเมื่อพิมพ์ชื่อผิด ใช้ใน 11 จุด: SITE_SOURCES, TEST_POINT_MODES, CHANNEL_MODELS, PATHLOSS_MODELS, OBJECTIVES, BASELINES, ENCODINGS, CONSTRAINT_METHODS, ANSATZE, BACKENDS</td></tr>
+<tr><td><code>MissingDependency</code></td><td>(สืบจาก ImportError) ขาดแพ็กเกจ เช่น qiskit_aer → pipeline ข้ามหรือใช้ fallback</td></tr>
+<tr><td><code>NotConfigured</code></td><td>(สืบจาก RuntimeError) ส่วนที่ต้องตั้งค่าก่อน เช่น IBM token, ไม่พบ ns-3</td></tr>
+<tr><td><code>require(module, purpose)</code></td><td>import แบบ lazy แล้วแปลง ImportError เป็น MissingDependency พร้อมข้อความภาษาไทย</td></tr>
+<tr><td><code>Timer</code></td><td><code>with timer("ชื่อ"):</code> สะสมเวลา (perf_counter) ต่อชื่อ → <code>results.json → timing_s</code></td></tr>
+<tr><td><code>dbm_to_w / w_to_dbm</code></td><td>W = 10<sup>(dBm−30)/10</sup>; dBm = 10log<sub>10</sub>W + 30</td></tr>
+<tr><td><code>bits_from_index(idx, n)</code></td><td><code>(idx[:,None] &gt;&gt; arange(n)) &amp; 1</code> → คอลัมน์ v = บิตของคิวบิต v (little-endian)</td></tr>
+<tr><td><code>bitstring(x)</code></td><td>แสดงบิตเรียง x<sub>0</sub>x<sub>1</sub>…x<sub>N−1</sub> จากซ้ายไปขวา (กลับด้านกับสตริงของ Qiskit)</td></tr>
+<tr><td><code>to_jsonable(obj)</code></td><td>แปลง numpy array/int/float/bool เป็นชนิด Python; NaN/inf → null</td></tr>
+</table>
+</section>
+
+<!-- ================================================================ 5 -->
+<section>
+<h1>5. ขั้น 1 เครือข่าย: network/</h1>
+<p>ข้อตกลงพิกัด: x = ตะวันออก (m), y = เหนือ (m); azimuth แบบภูมิศาสตร์ 0° = เหนือ หมุนตามเข็มนาฬิกา (เหมือนข้อมูลเสาจริง)</p>
+
+<h3><span class="file">network/sites.py</span></h3>
+<h4>โครงสร้างข้อมูล</h4>
+<ul>
+  <li><code>Sector(idx, site_id, name, x, y, height_m, azimuth_deg, tilt_deg)</code> — <code>idx</code> คือลำดับใน QUBO (0…n−1)</li>
+  <li><code>Network</code> เก็บ <code>sectors</code>, <code>meta</code> และอาร์เรย์ที่ขั้นถัดไปเติม: <code>test_points (U,2)</code>, <code>tp_owner (U,)</code>, <code>tp_height_m</code>,
+      <code>serving (U,)</code>, <code>gain (U,n)</code> มีเมธอด <code>n_sectors</code>, <code>site_ids</code> (ไม่ซ้ำ ตามลำดับแรกที่พบ), <code>sector_xy</code>, <code>site_xy</code>,
+      <code>table()</code> (DataFrame → <code>sectors.csv</code>) และ <code>typical_isd()</code> = มัธยฐานของระยะถึงสถานีที่ใกล้ที่สุด (ใช้กำหนดระยะจุดทดสอบและขนาดรูป)</li>
+</ul>
+<h4><code>random</code> — สร้างแบบสุ่ม</h4>
+<ul>
+  <li><code>hex</code>: พิกัด axial (q, r) เริ่มที่ (0,0) แล้ววนวงแหวน ring = 1, 2, … ตาม 6 ทิศ แปลงเป็นเมตร x = ISD(q + r/2), y = ISD·(√3/2)r</li>
+  <li><code>line</code>: x = k·ISD, y = 0 &nbsp; | &nbsp; <code>uniform</code>: สุ่มใน [0, area]² โดย rejection ให้ห่างกัน ≥ <code>min_site_dist_m</code> (ลองไม่เกิน 10000 ครั้ง)</li>
+  <li>azimuth ของ sector k ใน site = offset + rotation(สุ่มถ้าเปิด) + 360k/S ± jitter</li>
+</ul>
+<h4><code>file</code> — นำเข้าจากไฟล์ (csv/xlsx/parquet/json)</h4>
+<ol>
+  <li>อ่านตาราง (<code>_read_table</code> ดูชนิดจากนามสกุล) แล้วกรองแถวด้วย <code>filters</code></li>
+  <li>map ชื่อคอลัมน์มาตรฐานด้วย <code>DEFAULT_COLUMNS</code> + <code>columns</code> ของผู้ใช้</li>
+  <li><code>latlon</code>: แปลงเป็นเมตรแบบ equirectangular รอบจุดอ้างอิง x = R·Δλ·cos φ<sub>0</sub>, y = R·Δφ (R = 6 371 km) — แม่นพอในรัศมีหลายกิโลเมตร</li>
+  <li>เรียงตามระยะจากจุดกลาง, ระบุ site (<code>site_id</code> หรือพิกัดปัด 1 m), ตัดด้วย <code>radius_m</code></li>
+  <li><code>dedupe_azimuth_deg</code>: ใน site เดียวกัน เก็บ cell แรกของแต่ละทิศ (ข้อมูลจริงมีหลาย carrier ทิศเดียวกัน)</li>
+  <li><code>max_sites</code> แล้ว <code>max_sectors</code> (สำคัญเพราะคิวบิต ∝ จำนวน sector) ค่าที่ขาดใช้ <code>defaults</code></li>
+</ol>
+
+<h3><span class="file">network/test_points.py</span></h3>
+<table>
+<tr><th>mode</th><th>วิธีวาง</th><th>owner</th></tr>
+<tr><td><code>boresight</code></td><td>จุดห่างเสา d = <code>distance_m</code> หรือ <code>distance_frac</code>×ISD ตามทิศ azimuth (± <code>spread_deg</code> เมื่อ <code>per_sector</code> &gt; 1):
+(x + d sin a, y + d cos a)</td><td>sector นั้น</td></tr>
+<tr><td><code>random</code></td><td>สุ่ม <code>n_random</code> จุดในกรอบของ site ขยายด้วย <code>margin_frac</code>×ISD</td><td>−1 (เลือก sector ที่แรงสุดภายหลัง)</td></tr>
+<tr><td><code>file</code></td><td>csv คอลัมน์ <code>x_m, y_m [, serving_sector]</code></td><td>จากไฟล์หรือ −1</td></tr>
+</table>
+<p>RNG ของจุดทดสอบใช้ seed+1 แยกจาก seed ของเสา เพื่อให้เปลี่ยนวิธีวางจุดแล้วเสาไม่เปลี่ยน</p>
+</section>
+
+<!-- ================================================================ 6 -->
+<section>
+<h1>6. ขั้น 2 ช่องสัญญาณ: channel/</h1>
+
+<h3><span class="file">channel/__init__.py</span> — <code>compute_channel(cfg, net, run_dir)</code></h3>
+<ol>
+  <li>เรียกโมเดลตาม <code>channel.model</code> จาก <code>CHANNEL_MODELS</code></li>
+  <li><b>fallback</b> <span class="new">NEW</span>: ถ้าโมเดลโยน <code>NotConfigured</code>, <code>RuntimeError</code>, <code>OSError</code> หรือ timeout และตั้ง <code>channel.fallback</code> ไว้
+      จะใช้โมเดลสำรองแทน แล้วบันทึกเหตุผลใน <code>net.meta["channel_fallback"]</code> (pipeline ย้ายไปไว้ที่ <code>skipped.channel</code>)
+      และโมเดลที่ใช้จริงใน <code>net.meta["channel_model"]</code></li>
+  <li>ตั้ง <code>net.gain</code> และเลือก serving: <code>owner</code> = sector เจ้าของจุด (ถ้า owner = −1 ใช้ sector ที่ gain สูงสุด), <code>strongest</code> = gain สูงสุดเสมอ</li>
+</ol>
+<div class="eq">N<sub>0</sub> [dBm] = −174 + 10 log<sub>10</sub>(BW) + NF &nbsp;&nbsp;&nbsp; (<code>noise_w</code>; ค่าตั้งต้น 10 MHz, 9 dB → −95 dBm)</div>
+
+<h3><span class="file">channel/analytic.py</span> — สูตร 3GPP ใน Python (<code>3gpp_analytic</code>)</h3>
+<div class="eq">gain<sub>dB</sub>[u, j] = G<sub>ant</sub>(มุมจาก sector j ไปจุด u) − PL(ระยะ) + shadowing(site ของ j)</div>
+<table>
+<tr><th>pathloss</th><th>สูตร (d เมตร, f<sub>c</sub> GHz)</th></tr>
+<tr><td><code>tr36942_macro</code></td><td>40(1 − 4·10<sup>−3</sup>Δh) log<sub>10</sub>(d/1000) − 18 log<sub>10</sub>Δh + 21 log<sub>10</sub>(1000 f<sub>c</sub>) + 80 &nbsp; (Δh = 15 m → 128.1 + 37.6 log<sub>10</sub>R ที่ 2 GHz)</td></tr>
+<tr><td><code>tr38901_uma</code></td><td>LOS: 28 + 22 log<sub>10</sub>d<sub>3D</sub> + 20 log<sub>10</sub>f<sub>c</sub>; NLOS: max(LOS, 13.54 + 39.08 log<sub>10</sub>d<sub>3D</sub> + 20 log<sub>10</sub>f<sub>c</sub> − 0.6(h<sub>UT</sub> − 1.5))</td></tr>
+<tr><td><code>tr38901_umi</code></td><td>LOS: 32.4 + 21 log<sub>10</sub>d<sub>3D</sub> + 20 log<sub>10</sub>f<sub>c</sub>; NLOS: max(LOS, 22.4 + 35.3 log<sub>10</sub>d<sub>3D</sub> + 21.3 log<sub>10</sub>f<sub>c</sub> − 0.3(h<sub>UT</sub> − 1.5))</td></tr>
+<tr><td><code>free_space</code></td><td>20 log<sub>10</sub>d<sub>3D</sub> + 20 log<sub>10</sub>(f<sub>c</sub>·10<sup>9</sup>) − 147.55</td></tr>
+</table>
+<h4>สายอากาศ sector (<code>antenna_gain_db</code>) — สูตรเดียวกับฝั่ง ns-3</h4>
+<div class="eq">A<sub>H</sub>(φ) = −min(12(φ/φ<sub>3dB</sub>)², A<sub>m</sub>) &nbsp;&nbsp; A<sub>V</sub>(θ) = −min(12((θ−tilt)/θ<sub>3dB</sub>)², SLA<sub>V</sub>) &nbsp;&nbsp;
+G = G<sub>max</sub> − min(−(A<sub>H</sub>+A<sub>V</sub>), A<sub>m</sub>)</div>
+<p>φ = bearing − azimuth (ปัดเข้าช่วง ±180°), bearing = atan2(dx, dy) (0° = เหนือ), θ = atan2(h<sub>BS</sub> − h<sub>UT</sub>, d<sub>2D</sub>) (+ = ต่ำกว่าแนวราบ)
+ถ้า <code>use_vertical: false</code> ใช้เฉพาะ A<sub>H</sub> ระยะ 2D ถูกตัดล่างที่ <code>min_distance_m</code> (35 m)
+shadowing (ถ้า σ &gt; 0) สุ่ม N(0, σ²) ต่อคู่ (จุด, site) ด้วย seed+2 แล้วใช้ค่าเดียวกันกับทุก sector ของ site นั้น</p>
+
+<h3><span class="file">channel/ns3.py</span> <span class="new">NEW</span></h3>
+<ul>
+  <li><code>ns3_run</code>: เรียก <code>ns3_gain(cfg, net, run_dir/ns3/gain)</code> (หัวข้อ 7) แล้วเก็บสัดส่วนลิงก์ LOS ใน <code>net.meta["ns3_los_fraction"]</code></li>
+  <li><code>ns3_file</code>: อ่าน <code>channel.ns3.gain_file</code> รูปแบบ long (<code>ue_id, sector_id, gain_db</code>) ด้วย <code>load_gain_csv</code> — ใช้กับ scenario ns-3 ที่เขียนแยกเอง</li>
+</ul>
+<div class="note"><b>ผลตรวจ:</b> เมื่อ <code>channel.pathloss = tr38901_uma</code>, <code>los = nlos</code> และ ns-3 ใช้ <code>scenario = UMa</code>, <code>condition = nlos</code>
+gain ทั้งสองทางต่างกันไม่ถึง 0.001 dB (ทั้งแบบมีและไม่มี tilt; ทดสอบใน <code>test_ns3_gain_matches_analytic_uma</code>) ค่าตั้งต้นจึงใช้คู่นี้
+ทำให้ fallback ให้ผลเหมือน ns-3 ทุกประการเมื่อปิด shadowing</div>
+</section>
+
+<!-- ================================================================ 7 -->
+<section>
+<h1>7. ส่วน ns-3 (Python): qcellopt/ns3/ <span class="new">NEW</span></h1>
+<p>Python (Windows) สั่ง ns-3 ที่ติดตั้งใน WSL โดยแลกข้อมูลเป็นไฟล์ CSV ในโฟลเดอร์ผลของแต่ละการรัน:</p>
+<pre>[Python บน Windows]                         [ns-3 ใน WSL: ~/ns-3-dev]
+export_scenario()   -> ns3/gain/sites.csv, ues.csv
+Ns3Runner.run()     -> wsl --cd ~/ns-3-dev -e ./ns3 run --no-build
+                         --cwd=/mnt/d/.../ns3/gain "cellsite-ns3 --mode=gain ..."
+                                            ThreeGpp*PropagationLossModel
+                                            + CellsiteSectorAntenna
+load_gain_csv()     <- gain.csv (ue_id, sector_id, gain_db, los)
+
+      ... optimizer: classical / QUBO / quantum ...
+
+run_lte()           -> ns3/lte/cfg0/powers.csv (+ gain_in.csv)
+                    -> "cellsite-ns3 --mode=lte ..."
+                                            LteHelper: 1 eNB ต่อ sector,
+                                            1 UE ต่อจุดทดสอบ, trace SINR
+                    <- sinr.csv, gain_lte.csv, cells.csv</pre>
+
+<h3><span class="file">qcellopt/ns3/__init__.py</span> — คลาส <code>Ns3Runner</code></h3>
+<table>
+<tr><th style="width:28%">เมธอด</th><th>ทำงาน</th></tr>
+<tr><td><code>__init__(n3)</code></td><td>อ่าน <code>channel.ns3</code>: <code>launcher</code> (<code>auto</code> → <code>wsl</code> บน Windows, <code>native</code> บน Linux), <code>wsl_distro</code>, <code>program</code>, <code>timeout_s</code>;
+ถ้า <code>ns3_root: auto</code> เรียก <code>_detect_root()</code></td></tr>
+<tr><td><code>_prefix(cwd)</code></td><td>คำสั่งนำหน้า: <code>["wsl", (-d distro), --cd &lt;root&gt;, -e]</code> — ใช้ <code>-e</code> เพื่อให้ WSL รันโปรแกรม<b>โดยไม่ผ่าน shell</b> อาร์กิวเมนต์ที่มีช่องว่าง (เช่น "cell site") จึงไม่ถูกแยก</td></tr>
+<tr><td><code>path(p)</code> / <code>to_wsl_path</code></td><td><code>D:\cell site\x</code> → <code>/mnt/d/cell site/x</code></td></tr>
+<tr><td><code>_call(args, cwd, timeout)</code></td><td><code>subprocess.run</code> อ่านผลเป็น UTF-8 (errors=replace); ไม่มีคำสั่ง wsl → <code>NotConfigured</code></td></tr>
+<tr><td><code>_detect_root()</code></td><td>รัน bash ใน WSL หาโฟลเดอร์แรกที่มี <code>./ns3</code> ใน <code>~/ns-3-dev</code>, <code>~/ns-3.*</code>, <code>~/ns-allinone-*/ns-3*</code> ไม่พบ → <code>NotConfigured</code></td></tr>
+<tr><td><code>ensure_program()</code></td><td>(ครั้งเดียวต่อ process) สคริปต์ bash: ไม่มี <code>$root/ns3</code> → exit 3 (→ NotConfigured);
+ถ้า <code>cmp -s</code> ไฟล์ต้นฉบับกับ <code>scratch/cellsite-ns3/cellsite-ns3.cc</code> ตรงกันและมีไฟล์ที่ build แล้ว → ไม่ทำอะไร
+ไม่เช่นนั้นคัดลอกแล้ว <code>./ns3 build cellsite-ns3</code> (timeout 30 นาที) ปิดได้ด้วย <code>auto_install: false</code></td></tr>
+<tr><td><code>run(work_dir, args)</code></td><td>สร้างสตริง <code>cellsite-ns3 --k=v ...</code> (bool → true/false) แล้วรัน <code>./ns3 run --no-build --cwd=&lt;work_dir&gt; "&lt;prog&gt;"</code>
+ไฟล์อินพุต/เอาต์พุตอ้างแบบสัมพัทธ์กับ <code>--cwd</code> บันทึก stdout/stderr ลง <code>ns3_stdout.txt</code>; return code ≠ 0 → <code>RuntimeError</code></td></tr>
+</table>
+<p><code>get_runner(n3)</code> cache runner ต่อชุดค่า (launcher, root, distro, program, auto_install) จึงหา root/build เพียงครั้งเดียวต่อการรัน (รวมถึงใน sweep)</p>
+<h4>ฟังก์ชันไฟล์</h4>
+<ul>
+  <li><code>export_scenario(net, dir)</code> → <code>sites.csv</code>: <code>sector_id, site_id, x, y, z, azimuth_deg, orientation_deg_ns3, tilt_deg</code>
+      โดย <b>orientation<sub>ns-3</sub> = (90° − azimuth) mod 360</b> (ns-3 วัดจากแกน x ทวนเข็ม) และ <code>ues.csv</code>: <code>ue_id, x, y, z, serving_sector</code></li>
+  <li><code>load_gain_csv(path, net, with_los)</code> → เมทริกซ์ (U, n) เชิงเส้น ตรวจว่าครบทุกคู่ (ไม่ครบ → ValueError) และคืนเมทริกซ์ LOS (1/0/−1) ได้</li>
+  <li><code>channel_args(cfg)</code> → อาร์กิวเมนต์ร่วม: frequency (Hz), scenario, condition, shadowing, maxGainDbi, beamwidthDeg, vBeamwidthDeg, maxAttenuationDb, slaVDb, useVertical, seed (= experiment.seed + 1)</li>
+  <li><code>ns3_gain(cfg, net, dir)</code> = export → <code>run(mode=gain)</code> → <code>load_gain_csv(with_los=True)</code></li>
+</ul>
+</section>
+
+<!-- ================================================================ 8 -->
+<section>
+<h1>8. ส่วน ns-3 (C++): ns3/cellsite-ns3/cellsite-ns3.cc <span class="new">NEW</span></h1>
+<p>โปรแกรมเดียวมีสองโหมด (<code>--mode=gain|lte</code>) ติดตั้งเป็น <code>~/ns-3-dev/scratch/cellsite-ns3/</code> (1 โฟลเดอร์ = 1 โปรแกรมตามแนวทางของ scratch ในเครื่องนี้)
+build แบบ optimized ได้ไฟล์ <code>build/scratch/cellsite-ns3/ns3-dev-cellsite-ns3-optimized</code></p>
+
+<h3>คลาส <code>ns3::CellsiteSectorAntenna</code> (สืบจาก <code>AntennaModel</code>)</h3>
+<p>ลงทะเบียน TypeId <code>ns3::CellsiteSectorAntenna</code> (จึงใช้กับ <code>LteHelper::SetEnbAntennaModelType</code> ได้) attribute: <code>Orientation</code>, <code>Tilt</code>,
+<code>HorizontalBeamwidth</code>, <code>VerticalBeamwidth</code>, <code>MaxAttenuation</code>, <code>SlaV</code>, <code>MaxGain</code>, <code>UseVertical</code>
+<code>GetGainDb(Angles a)</code> คำนวณ φ = azimuth(a) − Orientation (ปัดเข้า [−180°, 180°)), θ<sub>down</sub> = inclination(a) − 90° แล้วใช้สูตรเดียวกับ Python ทุกประการ
+เหตุผลที่เขียนเอง: <code>ParabolicAntennaModel</code> ของ ns-3 ไม่มี gain สูงสุดและไม่มี tilt ส่วน <code>ThreeGppAntennaModel</code> ไม่มีทิศ/ค่าที่ปรับได้</p>
+
+<h3>ฟังก์ชันช่วย</h3>
+<ul>
+  <li><code>ReadCsv</code>: อ่าน CSV ตามชื่อหัวคอลัมน์ (ตัด <code>\r</code> ของไฟล์จาก Windows) &nbsp; <code>Num(row, key, default)</code>: แปลงเป็นตัวเลข ไม่มีคอลัมน์และไม่มีค่าตั้งต้น → abort</li>
+  <li><code>ChooseModels</code>: UMa/UMi/RMa → <code>ThreeGppUma/UmiStreetCanyon/RmaPropagationLossModel</code> + channel condition ของ scenario นั้น;
+      <code>condition=los</code> → <code>AlwaysLosChannelConditionModel</code>, <code>nlos</code> → <code>NeverLosChannelConditionModel</code>, <code>random</code> → ของ scenario (สุ่มตามความน่าจะเป็นของ 38.901)</li>
+  <li><code>MakeMobility</code>: สร้าง <code>Node</code> และผูก <code>ConstantPositionMobilityModel</code> ไว้ — <b>จำเป็น</b> เพราะ ns-3-dev รุ่นนี้เรียก <code>Node::GetId()</code> จาก mobility
+      ใน <code>GetO2iVehicularLoss</code> และใช้ node id เป็น key ของ shadowing/condition (ถ้าไม่ผูกจะ segfault — พบและแก้ระหว่างพัฒนา)</li>
+  <li><code>StableRxDbm</code>: เรียก <code>CalcRxPower</code> สองครั้งแล้วใช้ค่าหลัง เพราะ path loss 3GPP เก็บ shadowing ครั้งแรกด้วย displacement = 0 ค่าจะคงที่ตั้งแต่ครั้งที่สอง
+      (ข้อสังเกตเดียวกับ <code>cell-power-sinr.cc</code> ที่มีอยู่เดิม)</li>
+</ul>
+
+<h3>โหมด <code>gain</code> (<code>RunGain</code>)</h3>
+<ol>
+  <li>สร้าง loss model ด้วย <code>ObjectFactory</code> ตั้ง Frequency, ShadowingEnabled, channel condition แล้ว <code>Initialize()</code></li>
+  <li>sector ของ site เดียวกันใช้ mobility (Node) ตัวเดียวกัน → LOS/shadowing เหมือนกันทั้ง site; แต่ละ sector มีสายอากาศของตัวเอง</li>
+  <li>ทุกคู่ (UE, sector): gain<sub>dB</sub> = StableRxDbm(ส่ง 0 dBm) + G<sub>ant</sub>(Angles(UE, site)) → เขียน <code>gain.csv: ue_id, sector_id, gain_db, los</code></li>
+</ol>
+
+<h3>โหมด <code>lte</code> (<code>RunLte</code>)</h3>
+<ol>
+  <li><b>ค่าระบบ</b>: DlBandwidth/UlBandwidth = <code>--nRb</code>, <code>LteUePhy::NoiseFigure</code>, <code>EnableRlfDetection = false</code> (ไม่ตัดการเชื่อมต่อเมื่อ SINR ต่ำ),
+      <code>SrsPeriodicity = 320</code> (รองรับ UE จำนวนมาก), <code>UsePdschForCqiGeneration = false</code> → SINR วัดจาก<b>ช่องควบคุม</b> ซึ่งทุก cell ส่งเต็มแบนด์ทุก subframe
+      = interference เต็มโหลด ตรงกับสมมติฐานของโจทย์</li>
+  <li><b>ช่องสัญญาณ</b>: (ก) ไม่ใส่ <code>--gainIn</code> → propagation 3GPP ของ ns-3 (ตั้งความถี่ทับค่าที่ LteHelper คำนวณจาก EARFCN ให้เท่า <code>--frequency</code>)
+      (ข) <code>--gainIn=gain_in.csv</code> → <code>MatrixPropagationLossModel</code> ทั้ง DL และ UL โดย loss = −(gain<sub>dB</sub> − G<sub>ant,eNB</sub> − G<sub>ant,UE</sub>)
+      เพราะช่องสัญญาณของ LTE บวก antenna gain เองอีกครั้ง ผลคือ gain รวมเท่ากับไฟล์ทุกคู่</li>
+  <li><b>eNB</b>: 1 sector = 1 eNB (cell) วางตาม <code>sites.csv</code> ตั้ง Orientation/Tilt ของสายอากาศก่อน install แต่ละตัว
+      แล้ว <code>GetPhy()-&gt;SetTxPower(power_dbm)</code> ตาม <code>powers.csv</code> (sector ที่ปิดใช้ −100 dBm) บันทึก <code>cells.csv</code> (sector_id → cell_id)</li>
+  <li><b>UE</b>: 1 จุดทดสอบ = 1 UE, <code>Attach(ue, enb ของ serving_sector)</code> (บังคับ serving ให้ตรงกับ optimizer ไม่ใช้ cell selection),
+      เปิด bearer, ต่อ trace <code>ReportCurrentCellRsrpSinr</code> ด้วย <code>MakeBoundCallback(&amp;OnRsrpSinr, ue)</code></li>
+  <li><b>gain_lte.csv</b>: gain ที่ช่องสัญญาณ LTE ใช้จริง (antenna eNB + antenna UE + propagation) คำนวณก่อน <code>Simulator::Run</code></li>
+  <li><b>จำลอง</b> <code>--simTime</code> (0.4 s) ไม่นับช่วง <code>--warmup</code> (0.1 s) และนับเฉพาะรายงานจาก cell ที่คาดไว้ →
+      <code>sinr.csv: ue_id, serving_sector, cell_id, n_samples, sinr_db (เฉลี่ยเชิงเส้น), sinr_db_min, sinr_db_max, rsrp_dbm</code></li>
+</ol>
+<div class="note">ไม่มี fading (ค่าตั้งต้นของโมดูล LTE) SINR จึงคงที่ตลอดการจำลอง ค่าเฉลี่ย = ค่าต่ำสุด = ค่าสูงสุด ใน 0.3 s ได้ราว 300 ตัวอย่างต่อ UE</div>
+<pre>./ns3 run "cellsite-ns3 --PrintHelp"
+  --mode  gain|lte   --sites  --ues  --powers  --gainIn  --out
+  --scenario UMa|UMi|RMa  --condition nlos|los|random  --frequency  --shadowing  --seed
+  --maxGainDbi  --beamwidthDeg  --vBeamwidthDeg  --maxAttenuationDb  --slaVDb  --useVertical
+  --nRb  --noiseFigure  --simTime  --warmup</pre>
+</section>
+
+<!-- ================================================================ 9 -->
+<section>
+<h1>9. ขั้น 3 โจทย์: problem/__init__.py</h1>
+<h3><code>build_problem(cfg, net)</code></h3>
+<ul>
+  <li>ระดับกำลังส่ง: <code>power_levels_w</code> (วัตต์) หรือ <code>power_levels_dbm</code> ผ่าน <code>parse_levels</code> (ยอมรับ <code>off</code>/null = 0 W) เรียงจากน้อยไปมาก</li>
+  <li>ค่า objective ต่อระดับจาก <code>OBJECTIVES</code>:
+    <ul><li><code>energy</code> (EARTH, Auer et al. 2011): P<sub>in</sub> = P<sub>0</sub> + Δ<sub>p</sub>·P<sub>out</sub> (130 W + 4.7·P) ถ้า P &gt; 0, ไม่เช่นนั้น P<sub>sleep</sub> = 75 W</li>
+        <li><code>tx_power</code>: P<sub>out</sub></li></ul>
+    แล้วทำเป็นตาราง <code>level_cost (n, L)</code> (ทุก sector เหมือนกัน แต่โครงสร้างรองรับค่าต่างกันต่อ sector)</li>
+  <li>Γ เชิงเส้น = 10<sup>Γ<sub>dB</sub>/10</sup>, N<sub>0</sub> จาก <code>noise_w</code></li>
+</ul>
+<h3>คลาส <code>PowerControlProblem</code></h3>
+<table>
+<tr><th style="width:26%">เมธอด</th><th>การคำนวณ</th></tr>
+<tr><td><code>sinr(choices)</code></td><td>choices (M, n) → P = levels[choices]; signal = P[:, s]·g[u, s]; SINR = signal / (P·Gᵀ − signal + N<sub>0</sub>) — vectorized ทั้ง M แบบพร้อมกัน</td></tr>
+<tr><td><code>cost(choices)</code></td><td>Σ<sub>i</sub> level_cost[i, k<sub>i</sub>]</td></tr>
+<tr><td><code>feasible(choices)</code></td><td>SINR ≥ Γ(1 − 10<sup>−9</sup>) ทุกจุด (ยอมคลาดเชิงตัวเลขเล็กน้อย)</td></tr>
+<tr><td><code>cost_range()</code></td><td>Σ<sub>i</sub>(max − min cost<sub>i</sub>) ใช้ normalize objective ใน QUBO และ gap</td></tr>
+<tr><td><code>constraints()</code></td><td>เขียนเงื่อนไขเป็น h<sub>u</sub> = C[u]·p + b[u] ≥ 0 โดย C[u, s] = g<sub>u,s</sub>, C[u, j≠s] = −Γg<sub>u,j</sub>, b<sub>u</sub> = −ΓN<sub>0</sub>
+และ scale<sub>u</sub> = g<sub>u,s</sub>·p<sub>max</sub> (หารเพื่อให้ทุกเงื่อนไขมีขนาดใกล้ 1)</td></tr>
+<tr><td><code>evaluate(choice)</code></td><td>dict: choice, power_w, cost, feasible, min_sinr_db, sinr_db ทุกจุด</td></tr>
+</table>
+<div class="eq">h<sub>u</sub>(p) = g<sub>u,s</sub>p<sub>s</sub> − Γ Σ<sub>j≠s</sub> g<sub>u,j</sub>p<sub>j</sub> − ΓN<sub>0</sub> ≥ 0 &nbsp; ⇔ &nbsp; SINR<sub>u</sub> ≥ Γ</div>
+</section>
+
+<!-- ================================================================ 10 -->
+<section>
+<h1>10. ขั้น 4 และ 6 วิธีดั้งเดิม: classical/__init__.py</h1>
+<p><code>run_baseline(name, problem, ccfg, ctx)</code> จับเวลาและคืน <code>Solution(method, choice, cost, feasible, time_s, info)</code> แต่ละวิธีมีแอตทริบิวต์ <code>needs_qubo</code>
+pipeline รันวิธีที่ไม่ต้องใช้ QUBO ก่อน (ขั้น 4) แล้วจึงรันวิธีที่ใช้ QUBO (ขั้น 6) <code>ctx</code> ใช้ส่ง QUBO, encoding และคำตอบอ้างอิงระหว่างขั้น</p>
+<table>
+<tr><th style="width:15%">วิธี</th><th>การทำงาน</th></tr>
+<tr><td><code>brute_force</code></td><td>ไล่ทุก index 0…L<sup>n</sup>−1 เป็นก้อนละ 65 536; แปลง index เป็นระดับด้วยฐาน L: k = (idx // L<sup>n−1−i</sup>) mod L; หาค่าน้อยสุดในก้อนที่ผ่าน SINR
+และนับ <code>n_feasible</code> (ใช้ดูว่าเงื่อนไขตึงแค่ไหน) ข้ามถ้า L<sup>n</sup> &gt; <code>max_states</code></td></tr>
+<tr><td><code>milp</code></td><td>ตัวแปร x<sub>ik</sub> ∈ {0,1}: min Σ cost<sub>ik</sub>x<sub>ik</sub>; Σ<sub>k</sub>x<sub>ik</sub> = 1 (<code>kron(I, 1ᵀ)</code>);
+Σ<sub>i,k</sub> (C[u,i]/scale<sub>u</sub>)·level<sub>k</sub>·x<sub>ik</sub> ≥ −b<sub>u</sub>/scale<sub>u</sub> (<code>kron(C/scale, levels)</code>) แก้ด้วย <code>scipy.optimize.milp</code> (HiGHS) ภายใน <code>time_limit_s</code></td></tr>
+<tr><td><code>max_power</code></td><td>ทุก sector ระดับสูงสุด (การตั้งค่าที่ใช้ทั่วไป ใช้เป็นจุดเทียบพลังงาน)</td></tr>
+<tr><td><code>greedy</code></td><td>เริ่มเต็มกำลัง; ทุกรอบลองลดทีละ sector ลง 1 ระดับ เลือกตัวที่ยังผ่าน SINR และ cost ต่ำสุด; หยุดเมื่อไม่มีตัวที่ลดแล้วผ่าน</td></tr>
+<tr><td><code>sa_qubo</code></td><td>simulated annealing แบบ single-flip บน QUBO เดียวกับควอนตัม รัน R รอบพร้อมกัน (vectorized):
+ΔE ของการพลิกบิต i = (1−2x<sub>i</sub>)(Q<sub>ii</sub> + 2(Σ<sub>j</sub>Q<sub>ij</sub>x<sub>j</sub> − Q<sub>ii</sub>x<sub>i</sub>)); ยอมรับเมื่อ ΔE ≤ 0 หรือด้วยความน่าจะเป็น e<sup>−ΔE/T</sup>
+อุณหภูมิลดแบบเรขาคณิตจาก T<sub>0</sub> (อัตโนมัติ = ครึ่งหนึ่งของขนาดสัมประสิทธิ์เฉลี่ย) ถึง T<sub>1</sub> = 10<sup>−3</sup>T<sub>0</sub>
+คืนคำตอบที่ดีที่สุดที่ถอดรหัสได้และผ่าน SINR พร้อม <code>frac_valid</code>, <code>frac_feasible</code>, <code>frac_optimal</code></td></tr>
+</table>
+<p>คำตอบอ้างอิง (<code>reference</code>) = brute_force ถ้าผ่าน ไม่เช่นนั้น milp ใช้คำนวณ P(optimal) และ gap ทั้งหมด</p>
+</section>
+
+<!-- ================================================================ 11 -->
+<section>
+<h1>11. QUBO และ Ising: qubo.py</h1>
+<div class="eq">f(x) = Σ<sub>i</sub> a<sub>i</sub>x<sub>i</sub> + Σ<sub>i&lt;j</sub> q<sub>ij</sub>x<sub>i</sub>x<sub>j</sub> + c, &nbsp;&nbsp; x ∈ {0,1}<sup>N</sup></div>
+<table>
+<tr><th style="width:28%">เมธอด</th><th>รายละเอียด</th></tr>
+<tr><td><code>new_vars(labels)</code></td><td>เพิ่มตัวแปร (เช่น <code>x[s0,k1]</code>, <code>slack[u3,0]</code>) คืน index ใหม่</td></tr>
+<tr><td><code>add_linear / add_quadratic</code></td><td>สะสมในพจน์; i = j จะไปที่ linear เพราะ x² = x; เก็บคู่แบบ (min, max)</td></tr>
+<tr><td><code>add_affine(c, b, w)</code></td><td>w·(Σa<sub>q</sub>x<sub>q</sub> + b)</td></tr>
+<tr><td><code>add_affine_square(c, b, w)</code></td><td>w·(Σa<sub>q</sub>x<sub>q</sub> + b)² กระจายเป็น: linear w(a<sub>q</sub>² + 2a<sub>q</sub>b), quadratic 2w·a<sub>q</sub>a<sub>r</sub>, ค่าคงที่ w·b² — หัวใจของ penalty ทุกแบบ</td></tr>
+<tr><td><code>matrix()</code></td><td>Q สมมาตร: Q<sub>ii</sub> = a<sub>i</sub>, Q<sub>ij</sub> = Q<sub>ji</sub> = q<sub>ij</sub>/2 → f(x) = xᵀQx + c</td></tr>
+<tr><td><code>values(X)</code></td><td><code>einsum("bi,ij,bj-&gt;b")</code> เป็นก้อน ๆ</td></tr>
+<tr><td><code>all_values / exact_minimum</code></td><td>ค่าของทุก 2<sup>N</sup> bitstring (ไม่เกิน <code>max_qubits</code>) → ground state; ใช้ตรวจ QUBO และเป็นตารางค่าของ CostEvaluator/QAOA</td></tr>
+<tr><td><code>to_ising()</code></td><td>แทน x = (1 − z)/2: a·x → offset a/2, h −a/2; q·x<sub>i</sub>x<sub>j</sub> → offset q/4, h<sub>i</sub>,h<sub>j</sub> −q/4, J<sub>ij</sub> +q/4 → H(z) = Σh<sub>i</sub>Z<sub>i</sub> + ΣJ<sub>ij</sub>Z<sub>i</sub>Z<sub>j</sub> + offset</td></tr>
+<tr><td><code>stats()</code></td><td>จำนวนคิวบิต, พจน์ linear/quadratic, density = 2|quad|/(N(N−1)), |สัมประสิทธิ์| สูงสุด/ต่ำสุด</td></tr>
+</table>
+
+<h1>12. ขั้น 5 encoding และ penalty: encoding/</h1>
+<h3><span class="file">encoding/encodings.py</span></h3>
+<p>คิวบิตของ sector i อยู่ติดกันที่ [i·w, (i+1)·w) ทุก encoding ต้องมี <code>width(L)</code>, <code>value_affine(i, values)</code> (ค่าใด ๆ ต่อระดับ → พจน์เชิงเส้นของบิต),
+<code>add_validity_penalty</code>, <code>encode_sector</code>, <code>decode_sector_batch</code> (รหัสผิด → −1)</p>
+<table>
+<tr><th>ชื่อ</th><th>คิวบิต/sector</th><th>รหัสที่ถูกต้อง</th><th>ค่าระดับ v<sub>k</sub> เป็นเชิงเส้นของบิต</th><th>penalty ความถูกต้อง</th></tr>
+<tr><td><code>one_hot</code></td><td>L</td><td>บิตเป็น 1 ตัวเดียว</td><td>Σ v<sub>k</sub>x<sub>k</sub> (ตรง)</td><td>A(1 − Σx)²</td></tr>
+<tr><td><code>unary</code></td><td>L − 1</td><td>1…10…0 (thermometer ≈ domain wall)</td><td>v<sub>0</sub> + Σ(v<sub>b+1</sub> − v<sub>b</sub>)x<sub>b</sub> (ตรง)</td><td>A Σ x<sub>b+1</sub>(1 − x<sub>b</sub>)</td></tr>
+<tr><td><code>binary</code></td><td>⌈log<sub>2</sub>L⌉</td><td>k &lt; L</td><td>least squares c + Σw<sub>b</sub>bit<sub>b</sub>(k) (ตรงเมื่อระดับห่างเท่ากันเป็นวัตต์ ไม่เช่นนั้นเตือนและเก็บ <code>max_fit_error</code>)</td>
+<td>w ≤ 2: indicator ของรหัสที่เกินเป็นผลคูณ (x หรือ 1−x) ได้ตรง; w &gt; 2: unbalanced บน (L−1) − k ≥ 0 (ประมาณ)</td></tr>
+</table>
+<h3><span class="file">encoding/penalties.py</span> — แปลงอสมการ h ≥ 0 (h = Σax + b)</h3>
+<ul>
+  <li><code>unbalanced</code> (Montañez-Barrera et al. 2023): −λ<sub>1</sub>h + λ<sub>2</sub>h² — ไม่เพิ่มคิวบิต แต่ไม่ exact ต้องจูน λ</li>
+  <li><code>slack</code>: W(h − s)², s = h<sub>max</sub>·Σ2<sup>t</sup>s<sub>t</sub>/(2<sup>T</sup>−1) — เพิ่ม T คิวบิตต่อเงื่อนไข; ถ้า h<sub>max</sub> ≤ 0 (ผ่านไม่ได้แน่นอน) ใส่ Wh² แทน</li>
+  <li><code>none</code>: ไม่ใส่ (สำหรับ ablation)</li>
+</ul>
+<h3><span class="file">encoding/__init__.py</span> — <code>build_qubo(problem, ecfg)</code></h3>
+<div class="eq">QUBO = w<sub>obj</sub>·Σ<sub>i</sub>(cost<sub>i</sub>(k<sub>i</sub>) − min cost<sub>i</sub>)/D &nbsp;+&nbsp; A·Σ<sub>i</sub> validity<sub>i</sub>(x) &nbsp;+&nbsp; Σ<sub>u</sub> penalty(h<sub>u</sub>/scale<sub>u</sub> ≥ 0)</div>
+<p>D = <code>cost_range()</code> ทำให้ objective อยู่ในช่วง [0, 1] ค่า λ/A จึงตีความได้คงที่ไม่ว่าหน่วยของ objective เป็นอะไร
+เงื่อนไขแต่ละข้อสร้างโดยแทน p<sub>j</sub> ด้วย <code>value_affine(j, levels_w)</code> แล้วรวมสัมประสิทธิ์ตาม C[u, j] หารด้วย scale<sub>u</sub>
+คืน (qubo, encoding, info) โดย info มีสถิติ QUBO, จำนวน slack qubit, คิวบิตต่อ sector, น้ำหนักที่ใช้</p>
+<div class="warn">ต้องดู <code>ground_state_matches_optimum</code> ทุกครั้ง: ถ้า false แปลว่าน้ำหนัก penalty ไม่เหมาะ ควอนตัมจะหาคำตอบที่ "ดีตาม QUBO" แต่ผิดตามโจทย์จริง
+ค่าตั้งต้น λ<sub>1</sub>/λ<sub>2</sub> = 20/50 จูนให้ตรงกับเครือข่ายค่าตั้งต้น (UMa, ISD 2500 m) — ใช้ได้ทั้ง 3 encoding</div>
+</section>
+
+<!-- ================================================================ 13 -->
+<section>
+<h1>13. ขั้น 7 ควอนตัม: quantum/</h1>
+<h3><span class="file">quantum/ansatz.py</span></h3>
+<h4><code>QAOAAnsatz</code> (<code>qaoa</code>)</h4>
+<div class="eq">|ψ(γ, β)⟩ = Π<sub>l=1..p</sub> e<sup>−iβ<sub>l</sub>H<sub>M</sub></sup> e<sup>−iγ<sub>l</sub>H<sub>C</sub>/scale</sup> |ψ<sub>0</sub>⟩, &nbsp;&nbsp; H<sub>C</sub> = Ising ของ QUBO</div>
+<ul>
+  <li><code>cost_scale: auto</code> หาร H<sub>C</sub> ด้วย |h|,|J| สูงสุด ช่วงของ γ จึงไม่ขึ้นกับขนาดโจทย์</li>
+  <li>mixer: <code>x</code> = RX(2β) ทุกคิวบิต เริ่มจาก |+⟩<sup>N</sup>; <code>xy_ring</code>/<code>xy_full</code> = XX+YY ระหว่างคิวบิตใน sector เดียวกัน (วงแหวน/ทุกคู่)
+      ซึ่งคงจำนวนบิต 1 → อยู่ใน subspace one-hot ตลอด เริ่มจาก W state ต่อ sector (ใช้ได้เฉพาะ <code>one_hot</code>); คิวบิตอื่น (เช่น slack) ใช้ X mixer</li>
+  <li><code>circuit(params)</code>: วงจร Qiskit — RZ(2γh<sub>i</sub>), RZZ(2γJ<sub>ij</sub>), RX/XXPlusYY, W state ด้วย <code>StatePreparation</code></li>
+  <li><b>ตัวจำลอง numpy</b> (ไม่ต้องมี Qiskit): ชั้นต้นทุนคูณเฟส e<sup>−iγ·diag</sup> โดย diag = (ค่า QUBO ทุกสถานะ − offset)/scale (ต่างจาก H<sub>C</sub> แค่ค่าคงที่ → เฟสรวม);
+      ชั้น mixer ใช้ <code>_apply_1q</code> (tensordot บนแกนของคิวบิต) และ <code>_apply_xy</code> (หมุนคู่สถานะ |01⟩, |10⟩ ด้วย cos β, −i sin β)
+      ตรวจแล้วว่าเท่ากับ Qiskit Statevector (atol 10<sup>−8</sup>)</li>
+  <li><code>warm_start_from(prev)</code>: จุดเริ่มของ p ใหม่จากผลของ p ก่อนหน้า 2 แบบ — INTERP (Zhou et al. 2020, ประมาณค่าเชิงเส้นของ γ, β) และเติมชั้นศูนย์ (รับประกันว่าไม่แย่กว่าเดิม)</li>
+</ul>
+<h4><code>HEAAnsatz</code> (<code>hea</code>)</h4>
+<p>ใช้ <code>efficient_su2</code>/<code>real_amplitudes</code> ของ Qiskit (หรือคลาสรุ่นเก่า) entanglement linear/circular/full, เติม H นำหน้าถ้า <code>init: plus</code>, พารามิเตอร์เริ่มสุ่มเล็ก (×<code>init_scale</code>)
+ไม่รู้โครงสร้างโจทย์ จึงใช้เป็นจุดเทียบกับ QAOA</p>
+
+<h3><span class="file">quantum/backends.py</span> — ทุกตัวคืน (index, weight)</h3>
+<table>
+<tr><th>backend</th><th>exact</th><th>การทำงาน</th></tr>
+<tr><td><code>numpy</code></td><td>✓</td><td><code>ansatz.numpy_probs</code> (เฉพาะ QAOA, ≤ <code>max_qubits</code>)</td></tr>
+<tr><td><code>statevector</code></td><td>✓</td><td><code>qiskit.quantum_info.Statevector(circuit).probabilities()</code></td></tr>
+<tr><td><code>aer</code></td><td>✗</td><td>AerSimulator (noise: none หรือ <code>fake:FakeBrisbane</code> → noise + coupling map ของเครื่องจริง) transpile แล้วนับ shot</td></tr>
+<tr><td><code>ibm</code></td><td>✗</td><td><code>QiskitRuntimeService</code> + <code>SamplerV2</code> (job/batch/session, dynamical decoupling, twirling); <code>dry_run: true</code> ไม่ส่งงานจริง; เก็บ job id</td></tr>
+</table>
+<p><code>counts_to_dist</code> แปลงสตริงของ Qiskit (q<sub>N−1</sub>…q<sub>0</sub>) เป็น index ด้วย <code>int(s, 2)</code> ซึ่งตรงกับข้อตกลง little-endian อยู่แล้ว
+<code>circuit_resources</code> นับ depth, จำนวนเกต 2 คิวบิต และชนิดเกต ทั้งแบบ logical และหลัง transpile ไปยัง <code>basis</code> {rz, sx, x, cx}, fake backend หรือเครื่อง IBM</p>
+
+<h3><span class="file">quantum/train.py</span></h3>
+<ul>
+  <li><code>CostEvaluator</code>: ตารางค่า QUBO ของทุก index (≤ 22 คิวบิต) → ค่าของการแจกแจงหาได้ด้วยการ index ตาราง</li>
+  <li>objective: <code>expectation</code> = Σw·f / Σw หรือ <code>cvar</code> = ค่าเฉลี่ยของ α ส่วนที่ดีที่สุด (Barkoutsos et al. 2020) — เรียงค่าแล้วตัดน้ำหนักสะสมที่ α</li>
+  <li>optimizer: scipy (<code>COBYLA</code>, Nelder-Mead, Powell, L-BFGS-B) หรือ <code>SPSA</code> (เขียนเอง: a<sub>k</sub> = a/(k+1+A)<sup>0.602</sup>, c<sub>k</sub> = c/(k+1)<sup>0.101</sup>, ทิศสุ่ม ±1) เหมาะกับ shot noise</li>
+  <li>รันจากทุกจุดเริ่ม (warm start + <code>restarts</code> จุดสุ่ม) เก็บตัวที่ดีที่สุด และ nfev, ค่าของแต่ละจุดเริ่ม</li>
+</ul>
+
+<h1>14. ตัวชี้วัด: metrics.py</h1>
+<p><code>distribution_metrics(idx, w, qubo, enc, problem, ref_cost)</code> ถอดรหัสทุกสถานะในการแจกแจง แล้วคำนวณ</p>
+<table>
+<tr><th>ตัวชี้วัด</th><th>ความหมาย</th></tr>
+<tr><td><code>p_valid</code></td><td>ความน่าจะเป็นที่ได้รหัส encoding ที่ถูกต้อง</td></tr>
+<tr><td><code>p_feasible</code></td><td>… และผ่าน SINR ทุกจุด</td></tr>
+<tr><td><code>p_optimal</code></td><td>… และ cost ≤ คำตอบอ้างอิง + 10<sup>−6</sup> (ตัวชี้วัดหลักของงาน QAOA)</td></tr>
+<tr><td><code>best_choice / best_cost</code></td><td>คำตอบที่ผ่านและดีที่สุดในตัวอย่าง (เลือกจากหลาย shot)</td></tr>
+<tr><td><code>gap_norm</code>, <code>approx_ratio</code></td><td>(best − opt)/cost_range; opt/best</td></tr>
+<tr><td><code>expected_qubo</code>, <code>most_probable</code>, <code>top_states</code></td><td>ค่าเฉลี่ย QUBO, สถานะที่น่าจะเป็นสุด, 5 อันดับแรก</td></tr>
+</table>
+<p>สำหรับ backend แบบ exact pipeline สุ่ม shot จากการแจกแจง (<code>emulate_shots</code>) เพื่อให้ "best ที่พบ" เทียบกับเครื่องจริงได้ และเก็บค่า exact ไว้ที่ <code>metrics.exact</code></p>
+</section>
+
+<!-- ================================================================ 15 -->
+<section>
+<h1>15. ขั้น 8 ตรวจด้วย ns-3: ns3/validate.py <span class="new">NEW</span></h1>
+<p>คำถามที่ขั้นนี้ตอบ: "คำตอบที่ optimizer บอกว่าผ่าน SINR ยังผ่านอยู่ไหม เมื่อจำลองระบบ LTE จริงใน ns-3"</p>
+
+<h3><code>candidates(res, sols, problem, wanted)</code></h3>
+<p>รวบรวม {ชื่อ: choice} จากทุก baseline ที่มีคำตอบ และ <code>best_choice</code> ของควอนตัมแต่ละ p (ชื่อ <code>quantum_p1</code>, …) กรองด้วย <code>validation.ns3_lte.methods</code></p>
+
+<h3><code>run_lte(cfg, net, problem, cands, run_dir)</code></h3>
+<ol>
+  <li>จำนวน RB: <code>n_rb</code> หรือจาก bandwidth (1.4/3/5/10/15/20 MHz → 6/15/25/50/75/100 RB)</li>
+  <li>เลือกช่องสัญญาณ (<code>validation.ns3_lte.channel</code>):
+    <ul><li><code>ns3_model</code> — LTE ใช้ propagation 3GPP ของ ns-3 เอง: ตรวจ<b>ข้ามโมเดล</b> (เช่น แก้โจทย์ด้วยสูตร analytic แล้วดูว่าใน ns-3 ยังผ่านไหม)</li>
+        <li><code>gain_matrix</code> — เขียน <code>gain_in.csv</code> จาก <code>net.gain</code> แล้วส่ง <code>--gainIn</code>: LTE ใช้ gain ชุดเดียวกับ optimizer จึงตรวจเฉพาะผลระดับระบบ</li>
+        <li><code>auto</code> — <code>gain_matrix</code> เมื่อ gain มาจาก ns-3 (realization เดียวกันแม้เปิด shadowing/สุ่ม LOS) ไม่เช่นนั้น <code>ns3_model</code></li></ul></li>
+  <li>คำตอบที่ซ้ำกัน (tuple เดียวกัน) จำลองครั้งเดียว: แต่ละแบบได้โฟลเดอร์ <code>ns3/lte/cfg&lt;k&gt;/</code> มี sites/ues/powers(/gain_in).csv → รัน → อ่าน <code>sinr.csv</code>, <code>gain_lte.csv</code></li>
+  <li>ต่อวิธี คำนวณ:
+  <table>
+  <tr><th style="width:30%">ค่า</th><th>ความหมาย</th></tr>
+  <tr><td><code>ns3_feasible</code></td><td>ทุก UE มีรายงาน SINR และ SINR<sub>ns-3</sub> ≥ Γ − <code>tolerance_db</code></td></tr>
+  <tr><td><code>ns3_min_sinr_db</code> / <code>predicted_min_sinr_db</code></td><td>SINR ต่ำสุดจาก ns-3 / จากสูตรของโจทย์</td></tr>
+  <tr><td><code>error_db_mean</code>, <code>error_db_max_abs</code></td><td>SINR<sub>ns-3</sub> − SINR<sub>ทำนาย</sub></td></tr>
+  <tr><td><code>phy_check_max_abs_db</code></td><td>|SINR<sub>ns-3</sub> − สูตร SINR ที่ใช้ gain ของช่อง LTE เอง + noise แบบ LTE (nRb·180 kHz)| — ≈ 0 ยืนยันว่า PHY ของ ns-3 คำนวณตรงกับสูตร</td></tr>
+  <tr><td><code>n_ue_below_target</code>, <code>n_ue_no_report</code></td><td>จำนวน UE ที่ไม่ผ่าน / ไม่มีรายงาน</td></tr>
+  </table></li>
+  <li>เขียน <code>ns3_validation.csv</code> (ทุกวิธี × ทุกจุด: SINR ทำนาย, SINR ns-3, RSRP, SINR จาก gain ของ LTE, เป้า)</li>
+</ol>
+<div class="note"><b>ทำไม SINR<sub>ns-3</sub> ไม่เท่ากับที่ทำนายพอดี (แม้ใช้ gain ชุดเดียวกัน):</b> LTE คิด noise บน nRb × 180 kHz (50 RB = 9 MHz) แต่สูตรของโจทย์ใช้ bandwidth เต็ม 10 MHz
+noise ใน ns-3 จึงต่ำกว่า 0.46 dB (<code>settings.noise_bw_diff_db</code>) SINR ใน ns-3 จึงสูงขึ้นเล็กน้อยเมื่อ noise มีผล — ผลของการรันค่าตั้งต้นต่างกัน +0.26 dB ตามที่คาด</div>
+
+<h3><code>gain_compare(cfg, net, problem, ref_choice, run_dir)</code></h3>
+<p>(ทำเมื่อ <code>channel.model</code> ไม่ใช่ ns-3) เรียก ns-3 โหมด gain บนเครือข่ายเดียวกันแล้วรายงานผลต่าง gain (เฉลี่ย, SD, สูงสุด, เฉพาะลิงก์ serving), สัดส่วน LOS
+และตรวจว่าคำตอบอ้างอิงยังผ่าน SINR ถ้าใช้ gain ของ ns-3</p>
+
+<h3>การเรียกจาก pipeline (<code>_run_validation</code>)</h3>
+<p>ทั้งสองส่วนห่อด้วย try/except: <code>MissingDependency</code>, <code>NotConfigured</code>, <code>RuntimeError</code>, <code>OSError</code>, <code>ValueError</code>, timeout →
+บันทึกบรรทัดแรกของข้อความลง <code>skipped.ns3_lte</code>/<code>skipped.ns3_gain_compare</code> แล้วทำงานต่อ ผลลง <code>results.json → validation</code>
+และ <code>summary_table</code> เติมคอลัมน์ <code>ns3_min_sinr_db</code>, <code>ns3_feasible</code> ให้แถวที่ชื่อวิธีตรงกัน</p>
+</section>
+
+<!-- ================================================================ 16 -->
+<section>
+<h1>16. ตัวคุมลำดับ: experiments/pipeline.py, viz.py</h1>
+<h3><code>run_experiment(cfg, out_dir, verbose)</code></h3>
+<ol>
+  <li>สร้างโฟลเดอร์ผล <code>results/&lt;name&gt;_&lt;YYYYmmdd-HHMMSS&gt;</code> (หรือ <code>-o</code>) บันทึก <code>config_resolved.yaml</code></li>
+  <li><b>1–3</b>: <code>build_network</code> → <code>compute_channel</code> → <code>build_problem</code>; บันทึก <code>res.channel</code> (โมเดลที่ใช้จริง, สัดส่วน LOS), fallback → <code>skipped.channel</code>;
+      เขียน <code>sectors.csv</code> และ <code>gain_db.csv</code> (gain dB ทุกคู่ + serving + พิกัด)</li>
+  <li><b>4</b>: baseline ที่ไม่ใช้ QUBO; เลือกคำตอบอ้างอิง (brute_force → milp); ถ้าไม่มีคำตอบผ่านเลยจะเตือนให้ลด Γ</li>
+  <li><b>5</b>: <code>build_qubo</code>; ถ้าคิวบิต ≤ <code>verify_max_qubits</code> หา ground state แบบไล่ทุกแบบ บันทึก <code>ground_state_choice</code>, <code>ground_state_feasible</code>,
+      <code>ground_state_matches_optimum</code> และ <code>optimum_rank_in_qubo</code> (จำนวนสถานะที่มีค่า QUBO ต่ำกว่าคำตอบจริง; 0 = ดี)</li>
+  <li><b>6</b>: baseline ที่ใช้ QUBO (sa_qubo)</li>
+  <li><b>7</b> <code>_run_quantum</code>: สร้าง train/sample backend (sample ใช้ไม่ได้ → <code>fallback</code>); ทุก p: สร้าง ansatz → จุดเริ่ม (warm start + สุ่ม) → <code>train</code>
+      → <code>distribution</code> (+ emulate shots) → <code>distribution_metrics</code> → <code>circuit_resources</code> → ส่งออก QASM 3 (แตก <code>state_preparation</code>, <code>xx_plus_yy</code> ก่อน)
+      ข้อผิดพลาดประเภทขาดแพ็กเกจ/ยังไม่ตั้งค่าไม่ทำให้ล้ม</li>
+  <li><b>8</b> <code>_run_validation</code> (หัวข้อ 15)</li>
+  <li><b>9</b>: <code>timing_s</code>, <code>network.png</code> (ล้มเหลวก็ไม่หยุด), <code>results.json</code>, <code>summary.csv</code></li>
+</ol>
+<h3><code>summary_table(res)</code> และ <code>safe_run</code></h3>
+<p>หนึ่งแถวต่อวิธี: classical (cost, feasible, gap_to_opt, frac_optimal ของ SA, เวลา) และ quantum ต่อ p (best_cost, gap, p_optimal, p_feasible, p_valid, คิวบิต, depth, n_2q, เวลา train+sample)
+พร้อมคอลัมน์ ns-3 <code>safe_run</code> ห่อ <code>run_experiment</code> ด้วย try/except ให้ sweep ทำงานต่อได้</p>
+
+<h3><span class="file">experiments/viz.py</span></h3>
+<p><code>plot_network</code>: ลูกศรทิศ azimuth ของแต่ละ sector (ยาว 0.3 ISD สีตาม index), สามเหลี่ยม = site, จุดทดสอบสีตาม serving sector, ชื่อรูปบอกกำลังส่ง (dBm) ของคำตอบที่ดีที่สุด
+ใช้ backend <code>Agg</code> (ไม่ต้องมีจอ)</p>
+
+<h3>ไฟล์ในโฟลเดอร์ผล</h3>
+<table>
+<tr><th style="width:32%">ไฟล์</th><th>เนื้อหา</th></tr>
+<tr><td><code>config_resolved.yaml</code></td><td>config ที่ใช้จริง</td></tr>
+<tr><td><code>sectors.csv</code>, <code>gain_db.csv</code></td><td>เสา/sector, gain dB ทุกคู่</td></tr>
+<tr><td><code>results.json</code></td><td>ทุกอย่าง: problem, channel, reference, classical, qubo, quantum, validation, skipped, timing_s</td></tr>
+<tr><td><code>summary.csv</code></td><td>ตารางสรุปต่อวิธี</td></tr>
+<tr><td><code>ns3_validation.csv</code></td><td>SINR ทำนาย vs ns-3 ทุกวิธี × จุด</td></tr>
+<tr><td><code>ns3/gain/</code></td><td>อินพุต/เอาต์พุตของโหมด gain + <code>ns3_stdout.txt</code></td></tr>
+<tr><td><code>ns3/lte/cfg&lt;k&gt;/</code></td><td>หนึ่งโฟลเดอร์ต่อชุดกำลังส่ง: powers, sinr, gain_lte, cells, stdout</td></tr>
+<tr><td><code>network.png</code>, <code>circuit_*_p*.qasm</code></td><td>รูปเครือข่าย, วงจร (เมื่อมี Qiskit)</td></tr>
+</table>
+</section>
+
+<!-- ================================================================ 17 -->
+<section>
+<h1>17. ไฟล์ config และข้อมูล</h1>
+<table>
+<tr><th style="width:34%">ไฟล์</th><th>ใช้ทำอะไร</th></tr>
+<tr><td><code>configs/default.yaml</code></td><td>ค่าตั้งต้นทั้งหมดพร้อมคอมเมนต์ (อธิบายทุก key ใน <code>docs/CONFIG_GUIDE.md</code>) — ตอนนี้: เสา 2 site × 2 sector แนวเส้น ISD 2500 m,
+gain จาก ns-3 UMa/NLOS (สำรอง: สูตร tr38901_uma), 37/40/43 dBm, Γ = 6 dB, one_hot + unbalanced 20/50, QAOA p = 1, 2, 3, ตรวจด้วย ns-3 LTE</td></tr>
+<tr><td><code>configs/examples/ns3_full.yaml</code> <span class="new">NEW</span></td><td>2 site × 3 sector hex ISD 1000 m, ns-3 สุ่ม LOS + shadowing, ไม่มี fallback, unary, Γ = 3 dB</td></tr>
+<tr><td><code>configs/examples/prototype_tr36942.yaml</code> <span class="new">NEW</span></td><td>ค่าชุดเดิมก่อนเพิ่ม ns-3 (TR 36.942 ใน Python, ISD 4000 m, λ<sub>2</sub> = 100) — รันซ้ำผลเก่าและเห็นความต่างกับ ns-3</td></tr>
+<tr><td><code>configs/examples/from_file_xy.yaml</code></td><td>นำเข้าเสาจาก <code>data/sites_example.csv</code> (เมตร) ≤ 6 sector</td></tr>
+<tr><td><code>configs/examples/vienna_lte.yaml</code></td><td>เสาจริง Vienna (lat/lon) ผู้ให้บริการ A ช่อง 1700, 3 site/5 sector, 1.8 GHz, Γ = 17 dB, λ<sub>2</sub> = 100</td></tr>
+<tr><td><code>configs/sweep_encodings.yaml</code></td><td>grid: encoding × mixer, p = 1–3</td></tr>
+<tr><td><code>configs/sweep_penalty.yaml</code></td><td>grid: validity_weight × λ<sub>1</sub> × λ<sub>2</sub> (50, 100) → เลือกชุดที่ <code>qubo_ground_ok</code></td></tr>
+<tr><td><code>data/sites_example.csv</code></td><td>ตัวอย่างรูปแบบไฟล์เสา: site_id, sector_id, x_m, y_m, height_m, azimuth_deg, tilt_deg</td></tr>
+<tr><td><code>requirements.txt</code></td><td>แกนกลาง: numpy, scipy, pandas, pyyaml, matplotlib, openpyxl, pyarrow; ควอนตัม: qiskit, qiskit-aer, qiskit-ibm-runtime; pytest</td></tr>
+<tr><td><code>pytest.ini</code> <span class="new">NEW</span></td><td>ประกาศ marker <code>ns3</code> (<code>pytest -m "not ns3"</code> = ไม่เรียก ns-3)</td></tr>
+</table>
+
+<h1>18. การทดสอบ: tests/test_core.py</h1>
+<table>
+<tr><th style="width:38%">test</th><th>ตรวจอะไร</th></tr>
+<tr><td><code>test_encode_decode_roundtrip</code> (12)</td><td>3 encoding × L = 2–5: decode(encode(ทุกแบบ)) = เดิม</td></tr>
+<tr><td><code>test_validity_penalty_zero_only_on_valid</code> (3)</td><td>penalty = 0 เฉพาะรหัสที่ถูกต้อง และ &gt; 0 สำหรับรหัสผิด</td></tr>
+<tr><td><code>test_value_affine_exact</code> (2)</td><td>one_hot/unary แทนค่าระดับใด ๆ ได้ตรง</td></tr>
+<tr><td><code>test_ising_matches_qubo</code></td><td>พลังงาน Ising = ค่า QUBO ทุกสถานะสุ่ม</td></tr>
+<tr><td><code>test_milp_equals_brute_force</code></td><td>MILP ได้ cost เท่า brute force</td></tr>
+<tr><td><code>test_default_qubo_ground_state_is_optimum</code></td><td>ground state ของ QUBO ค่าตั้งต้น = คำตอบจริง</td></tr>
+<tr><td><code>test_numpy_qaoa_matches_qiskit</code> (3)</td><td>ตัวจำลอง numpy = Qiskit Statevector (X, XY ring, XY full) — ข้ามถ้าไม่มี Qiskit</td></tr>
+<tr><td><code>test_ns3_files_roundtrip</code> <span class="new">NEW</span></td><td>orientation ns-3 = 90° − azimuth; serving ถูกส่งออก; อ่าน gain.csv กลับได้ค่าเดิม</td></tr>
+<tr><td><code>test_lte_resource_blocks</code> <span class="new">NEW</span></td><td>bandwidth → จำนวน RB</td></tr>
+<tr><td><code>test_channel_fallback_when_ns3_missing</code> <span class="new">NEW</span></td><td>ไม่มี ns-3 → ใช้ 3gpp_analytic และบันทึกเหตุผล</td></tr>
+<tr><td><code>test_ns3_gain_matches_analytic_uma</code> <span class="new">NEW</span> (ns3)</td><td>9 sector hex, 20 จุดสุ่ม, มี tilt: gain ของ ns-3 = สูตร UMa ใน Python (atol 0.001 dB)</td></tr>
+<tr><td><code>test_ns3_lte_sinr_matches_formula</code> <span class="new">NEW</span> (ns3)</td><td>จำลอง LTE จริง: ทุก UE มีรายงาน และ |SINR<sub>ns-3</sub> − สูตร| &lt; 0.001 dB</td></tr>
+</table>
+<p>helper <code>small_problem</code> บังคับ <code>channel.model=3gpp_analytic</code> ให้ tests ส่วนใหญ่ไม่ต้องเรียก WSL ผลล่าสุดบนเครื่องนี้: <b>25 passed, 3 skipped</b> (Qiskit ยังไม่ได้ติดตั้ง) ใช้เวลาราว 5 วินาที</p>
+</section>
+
+<!-- ================================================================ 19 -->
+<section>
+<h1>19. ตัวอย่างผลจริง (ค่าตั้งต้น, <code>python run.py</code>)</h1>
+<p>เครือข่าย: 2 site (0, 0) และ (2500, 0) m, sector azimuth 60° และ 240°, จุดทดสอบบน boresight ห่าง 1250 m, noise −95 dBm, Γ = 6 dB
+gain จาก ns-3 (UMa, NLOS): ลิงก์ serving −125.6 dB, interference −137.5 ถึง −163.7 dB ทั้งหมด 81 แบบ ผ่าน SINR 8 แบบ</p>
+<table>
+<tr><th>วิธี</th><th>cost (W)</th><th>gap</th><th>P(optimal)</th><th>min SINR ns-3 (dB)</th><th>ผ่านใน ns-3</th></tr>
+<tr><td>brute_force (อ้างอิง: 40 dBm ทุก sector)</td><td>708.0</td><td>0</td><td>–</td><td>7.38</td><td>✓</td></tr>
+<tr><td>milp</td><td>708.0</td><td>0</td><td>–</td><td>7.38</td><td>✓</td></tr>
+<tr><td>max_power (43 dBm)</td><td>895.1</td><td>187.1</td><td>–</td><td>8.82</td><td>✓</td></tr>
+<tr><td>greedy</td><td>801.6</td><td>93.6</td><td>–</td><td>8.33</td><td>✓</td></tr>
+<tr><td>sa_qubo</td><td>708.0</td><td>0</td><td>0.70 (สัดส่วนรอบ)</td><td>7.38</td><td>✓</td></tr>
+<tr><td>quantum p = 1 (numpy)</td><td>708.0</td><td>0</td><td>0.004</td><td>7.38</td><td>✓</td></tr>
+<tr><td>quantum p = 2</td><td>708.0</td><td>0</td><td>0.001</td><td>7.38</td><td>✓</td></tr>
+<tr><td>quantum p = 3</td><td>754.8</td><td>46.8</td><td>0.000</td><td>7.15</td><td>✓</td></tr>
+</table>
+<ul>
+  <li>QUBO: 12 คิวบิต, 66 พจน์กำลังสอง (density 1.0), ground state = คำตอบจริง, อันดับของคำตอบจริงใน spectrum = 0</li>
+  <li>SINR ต่ำสุดที่ทำนาย 7.12 dB, ns-3 วัดได้ 7.38 dB (ต่าง +0.26 dB จาก noise bandwidth) และ <code>phy_check</code> ≈ 2·10<sup>−8</sup> dB</li>
+  <li>เวลา: channel (ns-3 รวมเรียก WSL) 3.3 s, MILP 0.31 s, SA 0.41 s, QAOA train p = 1/2/3: 0.12/0.97/2.08 s, ns-3 LTE 4 ชุดกำลังส่ง 1.1 s (ทั้งหมดราว 10 s)</li>
+  <li>P(optimal) ของ QAOA ต่ำเพราะ numpy จำลอง X mixer บน one-hot (หลุดจาก subspace ที่ถูกต้องง่าย) — ดูการเทียบ mixer/encoding ใน <code>sweep_encodings.yaml</code></li>
+</ul>
+
+<h3>เปรียบเทียบ: ค่าชุดเดิม (<code>prototype_tr36942.yaml</code>) ตรวจด้วย ns-3</h3>
+<table>
+<tr><th>วิธี</th><th>min SINR ทำนาย (TR 36.942)</th><th>min SINR ns-3 (UMa)</th><th>ผ่านใน ns-3</th></tr>
+<tr><td>brute_force / milp / greedy / sa_qubo / quantum</td><td>6.49</td><td>−1.25</td><td>✗</td></tr>
+<tr><td>max_power</td><td>8.99</td><td>3.94</td><td>✗</td></tr>
+</table>
+<p><code>ns3_gain_compare</code>: gain ของ ns-3 ต่ำกว่าสูตร TR 36.942 เฉลี่ย 9.3 dB (สูงสุด 9.8 dB) — ที่ ISD 4000 m ระบบถูกจำกัดด้วย noise คำตอบที่ "ผ่าน" ในโมเดลเดิมจึงไม่ผ่านเลยในการจำลอง
+นี่คือเหตุผลที่ค่าตั้งต้นเปลี่ยนมาใช้ ns-3 และตัวอย่างนี้เป็นกรณีศึกษาว่าทำไมต้องตรวจด้วยการจำลองระดับระบบ</p>
+
+<h3>ตัวอย่างอื่น (ตรวจแล้วทั้งหมด)</h3>
+<table>
+<tr><th>config</th><th>ช่องสัญญาณ</th><th>ขนาด</th><th>ground state ตรง</th><th>ผ่านใน ns-3 LTE</th></tr>
+<tr><td><code>ns3_full.yaml</code></td><td>ns-3 สุ่ม LOS (8% LOS) + shadowing; LTE ใช้ gain_matrix</td><td>6 sector, 729 แบบ, 12 คิวบิต</td><td>✓</td><td>ทุกวิธี ✓ (ต่างเฉลี่ย ≤ 0.08 dB, สูงสุด 0.23 dB)</td></tr>
+<tr><td><code>vienna_lte.yaml</code></td><td>ns-3 UMa 1.8 GHz</td><td>5 sector, 15 คิวบิต</td><td>✓ (λ<sub>2</sub> = 100)</td><td>ทุกวิธี ✓</td></tr>
+<tr><td><code>from_file_xy.yaml</code></td><td>ns-3 UMa</td><td>6 sector, 18 คิวบิต</td><td>✓</td><td>ทุกวิธี ✓</td></tr>
+</table>
+</section>
+
+<!-- ================================================================ 20 -->
+<section>
+<h1>20. ข้อจำกัดและข้อควรระวัง</h1>
+<ul>
+  <li><b>ขนาดโจทย์</b>: numpy และการตรวจ QUBO แบบไล่ทุก bitstring ใช้หน่วยความจำ 2<sup>N</sup> ใช้ได้ถึงราว 22–24 คิวบิต</li>
+  <li><b>penalty</b>: ค่า λ ต้องจูนต่อเครือข่าย (ตัวอย่าง Vienna) ดู <code>ground_state_matches_optimum</code> และใช้ <code>sweep_penalty.yaml</code></li>
+  <li><b>binary encoding</b> ที่มากกว่า 2 บิตต่อ sector: penalty ความถูกต้องเป็นแบบประมาณ; <b>slack</b> บิตน้อยอาจทำให้ ground state ไม่ตรง</li>
+  <li><b>ns-3 UMa</b> เตือนเมื่อความสูงเสา ≠ 25 m หรือระยะ &lt; 10 m / &gt; 5 km (คำนวณต่อแต่อยู่นอกช่วงที่ 3GPP รับรอง)</li>
+  <li><b>shadowing</b>: ฝั่ง Python ใช้ค่าเดียวต่อ (จุด, site); ฝั่ง ns-3 โหมด gain ก็ใช้ต่อ site (mobility ร่วม) แต่โหมด lte แบบ <code>ns3_model</code> สุ่มใหม่ต่อ eNB —
+      ใช้ <code>gain_matrix</code> (ค่าตั้งต้นเมื่อ gain มาจาก ns-3) เพื่อให้ได้ realization เดียวกับ optimizer</li>
+  <li><b>noise</b>: สูตรของโจทย์ใช้ bandwidth เต็ม แต่ LTE ใช้ nRb × 180 kHz (ต่าง 0.46 dB ที่ 10 MHz)</li>
+  <li><b>ns-3 LTE</b> ไม่มี fading, ไม่มี traffic จริง และวัด SINR ของช่องควบคุม (interference เต็มโหลด) — เหมาะกับการตรวจเงื่อนไข SINR ของโจทย์นี้
+      ถ้าต้องการ throughput/scheduler/fading ให้ต่อยอดตาม <code>docs/EXTENDING.md</code></li>
+  <li><b>ns-3-dev</b> เปลี่ยน API บ่อย: โปรแกรมทดสอบกับ ns-3-dev (commit ต.ค. 2026) ใน WSL ของเครื่องนี้ รุ่นอื่นอาจต้องแก้ชื่อคลาส/attribute เล็กน้อย</li>
+  <li><b>IBM Quantum</b>: โค้ดพร้อมแต่ยังไม่เคยส่งงานจริง (ต้องมี token/instance, ดู <code>docs/TODO_TO_RUN.md</code>) และเครื่องนี้ยังไม่ได้ติดตั้ง Qiskit
+      (ส่วนนับเกต/QASM/Aer จึงถูกข้ามในการรันตัวอย่างข้างต้น)</li>
+</ul>
+</section>
+
+</body>
+</html>

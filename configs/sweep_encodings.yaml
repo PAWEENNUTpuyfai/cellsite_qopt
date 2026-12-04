@@ -1,0 +1,15 @@
+# เปรียบเทียบ encoding × mixer × จำนวนชั้น p บนเครือข่ายสุ่มหลายชุด
+experiment:
+  name: sweep_encodings
+
+quantum:
+  ansatz:
+    reps: [1, 2, 3]
+
+sweep:
+  grid:
+    encoding.name: [one_hot, unary, binary]
+    quantum.ansatz.qaoa.mixer: [x, xy_ring]   # xy ใช้ได้กับ one_hot เท่านั้น คู่อื่นจะถูกบันทึกว่าข้าม
+  seeds: [7]
+  save_plots: false
+  verbose: false

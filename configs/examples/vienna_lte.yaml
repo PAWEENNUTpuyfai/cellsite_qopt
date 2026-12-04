@@ -1,0 +1,25 @@
+# นำเข้าเสาจริงจากชุดข้อมูล Vienna 4G/5G (ละติจูด/ลองจิจูด) เลือก 2 site ใกล้จุดกลาง
+experiment:
+  name: vienna_lte
+
+network:
+  source: file
+  file:
+    path: ../Vienna-full-4G-5G-dataset-v1.0.3/Vienna-full-4G-5G-dataset-v1.0.3/estimated_cell_info/cell_info_final_lte.csv
+    coords: latlon
+    columns: {site_id: enb_id, sector_id: sector_id, lat: latitude, lon: longitude, height: height_m, azimuth: azimuth_deg}
+    filters: {operator: A, channel_number: 1700}   # ความถี่เดียวกันจึงรบกวนกัน
+    select: {center: [48.2020, 16.3687], max_sites: 3, max_sectors: 5, dedupe_azimuth_deg: 20}
+    defaults: {tilt_deg: 6}
+  test_points:
+    distance_m: 250
+
+channel:
+  pathloss: tr38901_uma
+  frequency_ghz: 1.8
+
+problem:
+  sinr_target_db: 17.0     # เขตเมืองหนาแน่น: interference-limited จึงต้องใช้เป้าสูงจึงจะมีเงื่อนไขที่ตึง
+
+encoding:
+  unbalanced: {lambda1: 20.0, lambda2: 100.0}   # λ2 = 50 (ค่าตั้งต้น) ทำให้ ground state ของ QUBO ไม่ตรงคำตอบจริงในชุดนี้

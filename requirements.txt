@@ -1,0 +1,16 @@
+# แกนกลาง (ต้องมี) — รันได้ถึงขั้น QAOA ด้วย numpy
+numpy>=1.26
+scipy>=1.11          # milp (HiGHS) ต้องใช้ scipy >= 1.9
+pandas>=2.0
+pyyaml>=6.0
+matplotlib>=3.7
+openpyxl>=3.1        # อ่านไฟล์เสาแบบ .xlsx
+pyarrow>=14          # อ่านไฟล์ .parquet (ไม่บังคับ)
+
+# ควอนตัม (ทดสอบแล้วกับ qiskit 2.6.2 / qiskit-aer 0.18.2 / qiskit-ibm-runtime 0.52.0)
+qiskit>=2.0
+qiskit-aer>=0.17
+qiskit-ibm-runtime>=0.40   # เครื่องจริง IBM + fake backend (noise model / นับเกต)
+
+# ทดสอบ
+pytest>=8

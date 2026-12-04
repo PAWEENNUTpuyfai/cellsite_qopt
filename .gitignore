@@ -1,0 +1,8 @@
+results/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+
+# โฟลเดอร์ที่เกิดจาก path ผิดตอนทดสอบ (C:/Program Files/Git/...)
+/C*/Program Files/

@@ -1,0 +1,28 @@
+# ใช้ ns-3 เต็มที่: gain จาก ns-3 (สุ่ม LOS/NLOS + shadowing ของ 3GPP) แล้วตรวจคำตอบด้วยการจำลอง LTE
+# ไม่มี fallback: ถ้าไม่มี ns-3 จะหยุดพร้อม error แทนที่จะใช้สูตรใน Python
+experiment:
+  name: ns3_full
+
+network:
+  random:
+    layout: hex
+    n_sites: 2
+    sectors_per_site: 3
+    isd_m: 1000
+  test_points:
+    mode: boresight
+    per_sector: 1
+
+channel:
+  model: ns3_run
+  fallback: null
+  ns3:
+    scenario: UMa
+    condition: random        # LOS/NLOS ตามความน่าจะเป็นของ TR 38.901
+    shadowing: true          # shadowing ของ ns-3 (ใช้ seed จาก experiment.seed)
+
+problem:
+  sinr_target_db: 3.0
+
+encoding:
+  name: unary                # 6 sector × 2 = 12 คิวบิต

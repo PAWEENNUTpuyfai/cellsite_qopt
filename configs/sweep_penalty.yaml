@@ -1,0 +1,14 @@
+# จูนค่า penalty: ดูคอลัมน์ qubo_ground_ok (ground state ของ QUBO = คำตอบจริงหรือไม่) และ p_optimal
+experiment:
+  name: sweep_penalty
+
+quantum:
+  ansatz:
+    reps: [2]
+
+sweep:
+  grid:
+    encoding.validity_weight: [1.0, 2.0, 5.0]
+    encoding.unbalanced.lambda1: [5.0, 20.0]
+    encoding.unbalanced.lambda2: [50.0, 100.0]
+  seeds: [7]

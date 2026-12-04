@@ -1,0 +1,161 @@
+# ค่าตั้งต้นของทุกการทดลอง — ไฟล์ config อื่นเขียนเฉพาะค่าที่ต่างจากไฟล์นี้ก็พอ
+# คำอธิบายทุกค่า: docs/CONFIG_GUIDE.md
+
+experiment:
+  name: default
+  seed: 7
+  output_dir: results
+  save_plots: true
+
+# ---------------------------------------------------------------- 1) เสา / sector
+network:
+  source: random                # random | file
+  random:
+    layout: line                # hex | line | uniform
+    n_sites: 2
+    sectors_per_site: 2
+    isd_m: 2500                 # ระยะห่างระหว่างสถานี (UMa: 2500 m + Γ 6 dB ให้โจทย์ที่ไม่ง่ายเกินไป)
+    area_m: 6000                # (uniform) ขนาดพื้นที่สี่เหลี่ยม
+    min_site_dist_m: 1500       # (uniform) ระยะห่างขั้นต่ำ
+    azimuth_offset_deg: 60      # azimuth ของ sector แรก (0 = เหนือ ตามเข็มนาฬิกา)
+    azimuth_jitter_deg: 0       # สุ่มเบี่ยง azimuth ±ค่านี้
+    random_site_rotation: false # หมุนชุด sector ของแต่ละ site แบบสุ่ม
+    height_m: 25
+    tilt_deg: 6
+  file:                         # ใช้เมื่อ source: file
+    path: data/sites_example.csv
+    format: auto                # auto | csv | xlsx | parquet | json
+    coords: xy                  # xy (x_m, y_m) | latlon (latitude, longitude)
+    columns: {}                 # map ชื่อคอลัมน์ เช่น {site_id: enb_id, azimuth: azimuth_deg}
+    filters: {}                 # เช่น {operator: A, technology: LTE}
+    select: {center: null, radius_m: null, max_sites: null, max_sectors: null}
+    defaults: {height_m: 25, tilt_deg: 6, azimuth_deg: 0}
+  test_points:
+    mode: boresight             # boresight | random | file
+    per_sector: 1               # (boresight) จำนวนจุดต่อ sector
+    distance_frac: 0.5          # (boresight) ระยะ = distance_frac × ISD
+    distance_m: null            # (boresight) กำหนดระยะตรง ๆ (แทน distance_frac)
+    spread_deg: 30              # (boresight) กระจายมุม ±spread เมื่อ per_sector > 1
+    n_random: 20                # (random) จำนวนจุด
+    margin_frac: 0.5            # (random) ขยายกรอบพื้นที่
+    file: null                  # (file) csv ที่มี x_m, y_m [, serving_sector]
+    serving: owner              # owner (sector เจ้าของจุด) | strongest (gain สูงสุด)
+    height_m: 1.5
+
+# ---------------------------------------------------------------- 2) ช่องสัญญาณ
+channel:
+  model: ns3_run                # ns3_run (ns-3 คำนวณ gain) | 3gpp_analytic (สูตรใน Python) | ns3_file
+  fallback: 3gpp_analytic       # ใช้แทนเมื่อ model ใช้ไม่ได้ (เช่น เครื่องไม่มี ns-3) | null = หยุดพร้อม error
+  frequency_ghz: 2.0
+  pathloss: tr38901_uma         # (3gpp_analytic) tr36942_macro | tr38901_uma | tr38901_umi | free_space
+                                #   tr38901_uma + los: nlos ให้ค่าตรงกับ ns-3 (scenario UMa, condition nlos)
+  los: nlos                     # (tr38901_*) los | nlos
+  bs_above_rooftop_m: 15        # (tr36942_macro)
+  min_distance_m: 35
+  shadowing_db: 0.0             # σ ของ log-normal shadowing (0 = ปิด)
+  antenna:
+    max_gain_dbi: 15
+    phi3db_deg: 65
+    am_db: 20
+    use_vertical: false
+    theta3db_deg: 10
+    sla_v_db: 20
+  noise:
+    bandwidth_hz: 10.0e+6
+    noise_figure_db: 9.0
+  ns3:                          # ใช้โดย model = ns3_run / ns3_file และ validation.ns3_*
+    ns3_root: auto              # auto = หา ~/ns-3-dev, ~/ns-3.* ให้เอง | หรือ path เช่น /home/user/ns-3-dev
+    launcher: auto              # auto (Windows -> wsl, อื่น ๆ -> native) | wsl | native
+    wsl_distro: null            # (wsl) ชื่อ distro, null = distro ตั้งต้น
+    program: cellsite-ns3       # โปรแกรมใน scratch/ (ns3/cellsite-ns3/cellsite-ns3.cc)
+    auto_install: true          # คัดลอก .cc ไป scratch และ build ให้อัตโนมัติเมื่อไฟล์เปลี่ยน
+    scenario: UMa               # UMa | UMi | RMa  (3GPP TR 38.901 ของ ns-3)
+    condition: nlos             # nlos | los | random (สุ่ม LOS ตามความน่าจะเป็นของ 3GPP)
+    shadowing: false            # shadowing ของ ns-3 (σ ตาม 38.901)
+    gain_file: null             # (ns3_file) ไฟล์ gain.csv ที่ได้จาก ns-3
+    timeout_s: 600
+
+# ---------------------------------------------------------------- 3) โจทย์
+problem:
+  objective: energy             # energy | tx_power
+  power_levels_dbm: [37, 40, 43] # ระดับกำลังส่ง (ใส่ off = ปิด sector ได้)
+  power_levels_w: null          # ใส่ลิสต์วัตต์แทน dBm ได้ (เช่น [5, 10, 15] ห่างเท่ากัน -> binary ตรง)
+  sinr_target_db: 6.0
+  energy_model: {P0_w: 130.0, delta_p: 4.7, P_sleep_w: 75.0}
+
+# ---------------------------------------------------------------- 4) วิธีดั้งเดิม
+classical:
+  methods: [brute_force, milp, max_power, greedy, sa_qubo]
+  brute_force: {max_states: 2000000}
+  milp: {time_limit_s: 60}
+  sa_qubo: {sweeps: 2000, runs: 20, T0: null, T1: null, seed: 0}
+
+# ---------------------------------------------------------------- 5) encoding -> QUBO
+encoding:
+  name: one_hot                 # one_hot | unary | binary
+  constraint_method: unbalanced # unbalanced | slack | none
+  objective_weight: 1.0
+  validity_weight: 2.0          # A: penalty ของรหัสที่ไม่ถูกต้อง
+  unbalanced: {lambda1: 20.0, lambda2: 50.0}   # จูนกับค่าตั้งต้นนี้ (ดู configs/sweep_penalty.yaml)
+  slack: {weight: 50.0, n_bits: 3}
+  verify_max_qubits: 22         # ไล่ทุก bitstring เพื่อตรวจ ground state ถ้าคิวบิตไม่เกินนี้
+
+# ---------------------------------------------------------------- 6) ควอนตัม
+quantum:
+  enabled: true
+  ansatz:
+    name: qaoa                  # qaoa | hea
+    reps: [1, 2, 3]             # จำนวนชั้น p ที่จะทดลอง (ไล่ตามลำดับ ใช้ warm start)
+    qaoa:
+      mixer: x                  # x | xy_ring | xy_full
+      init: auto                # auto | plus | w_state
+      cost_scale: auto          # auto (หารด้วย |สัมประสิทธิ์| สูงสุด) | ตัวเลข
+      gamma_init_max: 3.1416    # สุ่มจุดเริ่ม γ ใน [0, ค่านี้]
+      beta_init_max: 1.5708     # สุ่มจุดเริ่ม β ใน [0, ค่านี้]
+    hea: {form: efficient_su2, entanglement: linear, init: plus, init_scale: 0.1}
+  train:                        # หาพารามิเตอร์
+    backend: numpy              # numpy | statevector | aer | ibm
+    objective: expectation      # expectation | cvar
+    cvar_alpha: 0.2
+    optimizer: COBYLA           # COBYLA | Nelder-Mead | Powell | SPSA
+    maxiter: 300
+    restarts: 5
+    layerwise_warm_start: true
+    shots: 2048                 # ใช้เมื่อ train backend เป็นแบบ shot (aer/ibm)
+  sample:                       # วัดผลด้วยพารามิเตอร์ที่ได้
+    backend: aer                # numpy | statevector | aer | ibm
+    shots: 4096
+    fallback: numpy             # ถ้า backend ข้างบนใช้ไม่ได้ (ยังไม่ติดตั้ง/ยังไม่ตั้งค่า) ใช้ตัวนี้แทน
+    emulate_shots: true         # backend แบบ exact: สุ่ม shot จากการแจกแจง (ค่า exact เก็บไว้ใน metrics.exact)
+  backends:
+    numpy: {max_qubits: 24}
+    aer: {method: automatic, noise: none, seed: 11, optimization_level: 1}   # noise: none | fake:FakeBrisbane
+    ibm:
+      channel: ibm_quantum_platform
+      token_env: QISKIT_IBM_TOKEN   # TODO: ตั้งตัวแปรแวดล้อมนี้ = API key
+      instance: null                # TODO: CRN ของ instance
+      backend_name: null            # TODO: เช่น ibm_brisbane ; null = เครื่องที่คิวว่างสุด
+      optimization_level: 3
+      mode: job                     # job | batch | session (session ใช้ไม่ได้กับ Open plan)
+      dynamical_decoupling: true
+      twirling: false
+      dry_run: true                 # true = ไม่ส่งงานจริง
+  resources:
+    target: basis               # basis (rz,sx,x,cx) | fake:FakeBrisbane | none
+    optimization_level: 3
+    export_qasm: true           # บันทึกวงจร (พร้อมพารามิเตอร์ที่ได้) เป็น OpenQASM 3 ในโฟลเดอร์ผล
+
+# ---------------------------------------------------------------- 7) ตรวจคำตอบด้วย ns-3
+# ใช้ค่าใน channel.ns3 (ที่อยู่ ns-3, scenario, condition, shadowing) — ถ้าไม่มี ns-3 จะข้ามและบันทึกใน skipped
+validation:
+  ns3_lte:                      # จำลอง LTE downlink ด้วยกำลังส่งของแต่ละวิธี แล้ววัด SINR จริงใน ns-3
+    enabled: true
+    methods: all                # all | ลิสต์ เช่น [brute_force, max_power, quantum_p1]
+    channel: auto               # auto | ns3_model (propagation ของ ns-3 เอง) | gain_matrix (gain ชุดที่ optimizer ใช้)
+                                #   auto: gain_matrix เมื่อ channel.model เป็น ns-3, ไม่เช่นนั้น ns3_model
+    sim_time_s: 0.4             # เวลาจำลอง (ไม่มี fading -> SINR คงที่ ไม่ต้องนาน)
+    warmup_s: 0.1               # ไม่นับ SINR ช่วงเชื่อมต่อ
+    n_rb: null                  # null = คำนวณจาก channel.noise.bandwidth_hz (10 MHz -> 50 RB)
+    tolerance_db: 0.0           # ยอมให้ SINR ใน ns-3 ต่ำกว่าเป้าได้เท่านี้
+  ns3_gain_compare:             # เมื่อ channel.model ไม่ใช่ ns-3: ขอ gain จาก ns-3 มาเทียบ
+    enabled: true
