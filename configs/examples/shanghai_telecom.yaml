@@ -1,0 +1,26 @@
+# เสาจริงจากชุดข้อมูล Shanghai Telecom (ละติจูด/ลองจิจูด)
+# ต้องเตรียมไฟล์ก่อน:  python scripts/prepare_shanghai.py
+# ไฟล์ต้นฉบับไม่มี azimuth/ความสูง/tilt -> ใช้ค่าใน defaults (1 สถานี = 1 sector)
+experiment:
+  name: shanghai_telecom
+
+network:
+  source: file
+  file:
+    path: data/shanghai_sites.csv
+    coords: latlon
+    columns: {site_id: site_id, lat: latitude, lon: longitude}
+    filters: {}
+    select: {center: [31.2304, 121.4737], radius_m: 1500, max_sites: 4, max_sectors: 4}   # ใจกลางเซี่ยงไฮ้ เลือก 4 สถานีที่ใกล้ที่สุด
+    defaults: {height_m: 25, tilt_deg: 6, azimuth_deg: 0}
+  test_points:
+    distance_m: 80           # สถานีห่างกันแค่ 140–350 m; 200 m จะทำให้จุดทดสอบไปอยู่ใต้เสาอื่น -> ไม่มีคำตอบ
+
+channel:
+  pathloss: tr38901_uma
+
+problem:
+  sinr_target_db: 15.0     # ≤ 12 dB: optimum = greedy (ง่ายเกิน), ≥ 18 dB: ไม่มีคำตอบ
+
+encoding:
+  unbalanced: {lambda1: 20.0, lambda2: 100.0}   # λ2 = 50 หรือ 200 ทำให้ ground state ไม่ตรงคำตอบจริง

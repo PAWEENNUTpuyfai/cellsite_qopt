@@ -43,6 +43,7 @@ python run.py --set quantum.backends.aer.noise=fake:FakeBrisbane --set quantum.r
 python run.py --set quantum.ansatz.name=hea --set quantum.train.backend=statevector
 python run.py -c configs/examples/from_file_xy.yaml      # นำเข้าเสาจาก data/sites_example.csv
 python run.py -c configs/examples/vienna_lte.yaml        # เสาจริงจากชุดข้อมูล Vienna (lat/lon)
+python scripts/prepare_shanghai.py; python run.py -c configs/examples/shanghai_telecom.yaml   # เสาจริงจาก Shanghai Telecom
 python run.py -c configs/examples/ns3_full.yaml          # ns-3 สุ่ม LOS + shadowing
 python run.py -c configs/examples/prototype_tr36942.yaml # ค่าชุดเดิม (สูตร TR 36.942) + ตรวจด้วย ns-3
 python run.py --set channel.model=3gpp_analytic          # ไม่ใช้ ns-3 คำนวณ gain (ยังตรวจผลด้วย ns-3)
