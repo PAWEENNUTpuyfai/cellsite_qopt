@@ -3,7 +3,7 @@
 | ส่วน | ใช้ได้เลย | ต้องเติม |
 |---|---|---|
 | numpy / statevector / Aer (รวม noise จาก fake backend) | ✅ | แค่ `pip install -r requirements.txt` |
-| **IBM Quantum เครื่องจริง** | ❌ | บัญชี + token + instance + ปิด dry_run (หัวข้อ A) |
+| **IBM Quantum เครื่องจริง** | ✅ (ทดสอบด้วย fake backend) | บัญชี: `python scripts/ibm_quantum.py save` แล้วปิด dry_run (หัวข้อ A) |
 | **ns-3** | ✅ บนเครื่องนี้ (WSL `~/ns-3-dev`) | เครื่องอื่น: ติดตั้ง ns-3 + WSL (หัวข้อ B) — โปรแกรม build ให้อัตโนมัติ |
 | ข้อมูลเสาของคุณเอง | ✅ (มีตัวอย่าง) | ตั้ง `network.file.*` ให้ตรงกับไฟล์ (หัวข้อ C) |
 
@@ -11,47 +11,39 @@
 
 ## A. IBM Quantum (เครื่องจริง)
 
-โค้ดอยู่ที่ `qcellopt/quantum/backends.py → IBMBackend` ใช้ `qiskit-ibm-runtime` (SamplerV2)
-**สถานะ: เขียนแล้วแต่ยังไม่ได้ส่งงานจริง** ทดสอบได้ถึงขั้นสร้างวงจร, transpile ไปยัง fake backend และส่งออก QASM
+โค้ด: `qcellopt/quantum/backends.py → IBMBackend` (qiskit-ibm-runtime SamplerV2) และสคริปต์ `scripts/ibm_quantum.py`
+**สถานะ:** เส้นทางส่งงานทั้งหมด (transpile → SamplerV2 → counts → job cache) ทดสอบด้วย fake backend แบบ local แล้ว
+(`pytest -k ibm`) — เหลือแค่ใส่บัญชีของคุณ
 
 ### ขั้นตอน
-1. ติดตั้ง: `pip install qiskit-ibm-runtime` (อยู่ใน requirements แล้ว)
-2. สมัคร/เข้าสู่ระบบ IBM Quantum Platform → สร้าง **API key** และดู **CRN ของ instance** (Open plan ฟรีแต่มีเวลาจำกัดต่อเดือน)
-3. ตั้ง token (เลือกวิธีใดวิธีหนึ่ง)
-   - ตัวแปรแวดล้อม (PowerShell): `$env:QISKIT_IBM_TOKEN = "<API key>"`
-   - หรือบันทึกในเครื่องครั้งเดียว:
-     ```python
-     from qiskit_ibm_runtime import QiskitRuntimeService
-     QiskitRuntimeService.save_account(channel="ibm_quantum_platform", token="<API key>",
-                                       instance="<CRN>", set_as_default=True)
-     ```
-4. เติมใน config (`configs/default.yaml` หรือไฟล์ของคุณ):
-   ```yaml
-   quantum:
-     sample:
-       backend: ibm
-       fallback: null
-     backends:
-       ibm:
-         instance: "crn:v1:bluemix:public:quantum-computing:..."   # TODO
-         backend_name: null        # TODO: ชื่อเครื่อง หรือ null = คิวว่างสุด
-         mode: job                 # Open plan ใช้ session ไม่ได้ -> job หรือ batch
-         dry_run: true             # ขั้นแรก: เชื่อมต่อ + transpile + นับเกตบนเครื่องจริง โดยยังไม่ส่งงาน
-     resources:
-       target: ibm                 # นับเกตตาม topology ของเครื่องที่เชื่อมต่อ
-   ```
-5. รันแบบ dry run: `python run.py --set quantum.sample.backend=ibm --set quantum.sample.fallback=null --set quantum.resources.target=ibm`
-   → ตรวจ `results.json → quantum.p*.resources.transpiled` (depth, n_2q) ว่าไม่ลึกเกินไป (แนะนำ n_2q ไม่เกินหลักร้อยสำหรับ Heron/Eagle)
-6. ส่งงานจริง: `--set quantum.backends.ibm.dry_run=false` และ **ใช้ p เดียว** เช่น `--set quantum.ansatz.reps=[1]`
-   - job id จะถูกบันทึกใน `results.json → ibm_job_ids`
-   - แนะนำ: train ด้วย `numpy` (ค่าตั้งต้น) แล้ว sample บน `ibm` → 1 job ต่อค่า p
-   - ห้ามตั้ง `quantum.train.backend: ibm` ถ้าไม่ตั้งใจ: จะส่งงาน `maxiter × restarts` ครั้ง
+1. สมัคร/เข้าสู่ระบบ https://quantum.cloud.ibm.com → สร้าง **API key** และคัดลอก **CRN ของ instance**
+   (Open plan ฟรี 10 นาทีต่อเดือน)
+2. บันทึกบัญชี (เลือกวิธีเดียว)
+   - `python scripts/ibm_quantum.py save` → ใส่ API key (ไม่แสดงบนจอ) + CRN → เก็บใน `~/.qiskit/qiskit-ibm.json`
+   - หรือคัดลอก `.env.example` เป็น `.env` แล้วเติม `QISKIT_IBM_TOKEN` / `QISKIT_IBM_INSTANCE` (`.env` อยู่ใน .gitignore แล้ว)
+3. ตรวจการเชื่อมต่อ: `python scripts/ibm_quantum.py check` → รายชื่อเครื่อง, จำนวนคิวบิต, ความยาวคิว
+4. ทดสอบเครื่องจริง: `python scripts/ibm_quantum.py test` → วงจร Bell 200 shots (ใช้ไม่กี่วินาที) สัดส่วน 00+11 ควร > 0.9
+5. Dry run (ไม่เสียโควตา): `python run.py -c configs/examples/ibm_real.yaml`
+   → log แสดงเครื่องที่เชื่อมต่อ และ depth / เกต 2 คิวบิตของวงจรหลัง transpile (`results.json → quantum.p1.resources`)
+6. ส่งงานจริง: `python run.py -c configs/examples/ibm_real.yaml --set quantum.backends.ibm.dry_run=false`
+   - train บน `numpy` (ฟรี) แล้ว sample บน IBM → **1 job ต่อค่า p**
+   - ผล: `ibm_counts_p1.json` (counts ดิบ), `results.json → ibm` (เครื่อง, job id, depth, n_2q, เวลาที่ใช้)
+   - ดู job: `python scripts/ibm_quantum.py job <job_id>` หรือ `python scripts/ibm_quantum.py jobs`
 
-### ยังไม่ได้ทดสอบ / อาจต้องปรับ
-- `mode: session` / `batch` (ปิด context ด้วย `IBMBackend.close()` — pipeline ยังไม่ได้เรียก ให้เพิ่มถ้าใช้ session)
-- ตัวเลือก error mitigation ของ SamplerV2 (`dynamical_decoupling`, `twirling`) ชื่อ option อาจเปลี่ยนตามรุ่นของ qiskit-ibm-runtime
-- วงจร XY mixer ใช้ `StatePreparation` (W state) ซึ่ง transpile เป็นเกตจำนวนมาก — ถ้าลึกเกินไปให้เขียนวงจร W state แบบเฉพาะ (จุดปรับใน `QAOAAnsatz.circuit`)
-- ยังไม่มีการลดผลของ readout error (เช่น M3 / TREX ผ่าน EstimatorV2) — เพิ่มได้ใน `IBMBackend.distribution`
+### กลไกป้องกันโควตา
+| ค่า (`quantum.backends.ibm.*`) | ค่าตั้งต้น | ผล |
+|---|---|---|
+| `dry_run` | `true` | เชื่อมต่อ + transpile + นับเกต แต่ไม่ส่งงาน |
+| `max_2q` | `1500` | ไม่ส่งงานถ้าวงจรมีเกต 2 คิวบิตเกินนี้ (ผลจะเป็น noise) |
+| `reuse_jobs` / `job_cache` | `true` / `results/ibm_jobs.json` | วงจร+shots+เครื่องเดิม → ดึงผล job เดิม ไม่ส่งซ้ำ |
+| `result_timeout_s` | `null` (รอจนเสร็จ) | หมดเวลาแล้ว job ยังอยู่ในคิว — รันคำสั่งเดิมอีกครั้งภายหลังจะดึงผลให้ |
+| `allow_train` | `false` | กัน `quantum.train.backend: ibm` (จะส่งงาน maxiter × restarts ครั้ง) |
+
+### ข้อควรรู้
+- `mode: session` ใช้ไม่ได้กับ Open plan → ใช้ `job` หรือ `batch` (pipeline ปิด session/batch ให้เสมอแม้เกิด error)
+- error mitigation: `dynamical_decoupling` (+ `dd_sequence`), `twirling` — ชื่อ option อาจเปลี่ยนตามรุ่นของ qiskit-ibm-runtime
+- วงจร XY mixer ใช้ `StatePreparation` (W state) ซึ่ง transpile เป็นเกตจำนวนมาก — ถ้าเกิน `max_2q` ให้ใช้ mixer `x`
+- ยังไม่มีการลดผลของ readout error แบบ M3 — เพิ่มได้ใน `IBMBackend.distribution` (counts ดิบเก็บไว้ใน `ibm_counts_p*.json` แล้ว)
 
 ---
 

@@ -219,3 +219,64 @@ def test_run_writes_report(tmp_path):
     assert len(xl["2_sites"]) == 4 and len(xl["3_users"]) == 4
     m = xl["6_methods"].set_index("method")
     assert m.loc["brute_force", "cost"] == pytest.approx(res["reference"]["cost"])
+
+
+def test_ibm_backend_local_mode(tmp_path, monkeypatch):
+    """เส้นทางส่งงาน IBM ทั้งหมด (transpile -> SamplerV2 -> counts -> job cache) ด้วย fake backend แบบ local
+    ไม่ต้องมีบัญชี/เน็ต — fake backend ทำหน้าที่แทนเครื่องจริง"""
+    pytest.importorskip("qiskit_aer")
+    fp = pytest.importorskip("qiskit_ibm_runtime.fake_provider")
+    from qcellopt.quantum import backends as B
+
+    fake = fp.FakeGuadalupeV2()     # 16 คิวบิต
+
+    class FakeService:
+        def __init__(self):
+            self.submitted = {}
+
+        def job(self, job_id):
+            return self.submitted[job_id]
+
+    svc = FakeService()
+    monkeypatch.setattr(B, "connect_ibm", lambda bc: svc)
+    monkeypatch.setattr(B, "pick_ibm_backend", lambda s, name, n: fake)
+
+    cfg, pr = small_problem("network.random.n_sites=1")
+    qubo, enc, _ = build_qubo(pr, {"name": "one_hot"})
+    ansatz = make_ansatz("qaoa", qubo, enc, 1, {"qaoa": {"mixer": "x"}})
+    theta = ansatz.initial_params(np.random.default_rng(0))
+    bc = dict(dry_run=False, job_cache=str(tmp_path / "jobs.json"), dynamical_decoupling=False,
+              optimization_level=1)
+
+    be = B.IBMBackend(bc, qubo.n, seed=0)
+    orig_run = be.sampler.run
+
+    def run(*a, **k):
+        job = orig_run(*a, **k)
+        svc.submitted[job.job_id()] = job
+        return job
+    be.sampler.run = run
+    idx, w = be.distribution(ansatz, theta, shots=256)
+    assert w.sum() == 256 and idx.max() < 2 ** qubo.n
+    assert be.jobs[-1]["status"] == "DONE" and not be.jobs[-1]["cached"]
+
+    be2 = B.IBMBackend(bc, qubo.n, seed=0)     # รันซ้ำ: ต้องดึง job เดิมจาก cache ไม่ส่งใหม่
+    be2.sampler.run = lambda *a, **k: pytest.fail("ไม่ควรส่งงานใหม่")
+    be2.distribution(ansatz, theta, shots=256)
+    assert be2.jobs[-1]["cached"] and be2.jobs[-1]["job_id"] == be.jobs[-1]["job_id"]
+
+    be3 = B.IBMBackend({**bc, "dry_run": True}, qubo.n, seed=0)
+    with pytest.raises(B.NotConfigured, match="dry_run"):
+        be3.distribution(ansatz, theta, shots=256)
+    with pytest.raises(B.NotConfigured, match="max_2q"):
+        B.IBMBackend({**bc, "max_2q": 0}, qubo.n, seed=0).distribution(ansatz, theta, shots=256)
+
+
+def test_load_dotenv(tmp_path, monkeypatch):
+    from qcellopt.utils import load_dotenv
+    monkeypatch.delenv("QCO_TEST_A", raising=False)
+    (tmp_path / ".env").write_text('# c\nQCO_TEST_A="x=1"\nexport QCO_TEST_B=2\n', encoding="utf-8")
+    monkeypatch.delenv("QCO_TEST_B", raising=False)
+    assert set(load_dotenv(tmp_path / ".env")) == {"QCO_TEST_A", "QCO_TEST_B"}
+    import os
+    assert os.environ["QCO_TEST_A"] == "x=1" and os.environ["QCO_TEST_B"] == "2"

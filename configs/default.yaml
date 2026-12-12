@@ -136,18 +136,25 @@ quantum:
   backends:
     numpy: {max_qubits: 24}
     aer: {method: automatic, noise: none, seed: 11, optimization_level: 1}   # noise: none | fake:FakeBrisbane
-    ibm:
+    ibm:                          # ตั้งค่าครั้งแรก: python scripts/ibm_quantum.py save / check / test
       channel: ibm_quantum_platform
-      token_env: QISKIT_IBM_TOKEN   # TODO: ตั้งตัวแปรแวดล้อมนี้ = API key
-      instance: null                # TODO: CRN ของ instance
-      backend_name: null            # TODO: เช่น ibm_brisbane ; null = เครื่องที่คิวว่างสุด
+      token_env: QISKIT_IBM_TOKEN   # ชื่อตัวแปรแวดล้อม (หรือใน .env) ที่เก็บ API key ; ไม่มี = ใช้บัญชีที่ save ไว้
+      instance_env: QISKIT_IBM_INSTANCE
+      instance: null                # CRN ของ instance ; null = จาก instance_env / บัญชีที่ save ไว้
+      backend_name: null            # เช่น ibm_torino ; null = เครื่องที่คิวว่างสุด (ดูรายชื่อ: ... check)
       optimization_level: 3
       mode: job                     # job | batch | session (session ใช้ไม่ได้กับ Open plan)
       dynamical_decoupling: true
+      dd_sequence: XpXm             # XX | XpXm | XY4
       twirling: false
-      dry_run: true                 # true = ไม่ส่งงานจริง
+      max_2q: 1500                  # ไม่ส่งงานถ้าวงจรหลัง transpile มีเกต 2 คิวบิตเกินนี้ (null = ไม่จำกัด)
+      result_timeout_s: null        # รอผลนานสุด (วินาที) ; null = รอจนเสร็จ ; หมดเวลาแล้วรันซ้ำจะดึง job เดิม
+      reuse_jobs: true              # วงจร+shots+เครื่องเดิม -> ดึงผล job เดิมแทนการส่งใหม่
+      job_cache: results/ibm_jobs.json
+      allow_train: false            # กันการ train บนเครื่องจริงโดยไม่ตั้งใจ (ส่งงานหลายร้อยครั้ง)
+      dry_run: true                 # true = เชื่อมต่อ + transpile + นับเกต แต่ไม่ส่งงานจริง
   resources:
-    target: basis               # basis (rz,sx,x,cx) | fake:FakeBrisbane | none
+    target: basis               # basis (rz,sx,x,cx) | fake:FakeBrisbane | ibm (เครื่องที่เชื่อมต่อ) | none
     optimization_level: 3
     export_qasm: true           # บันทึกวงจร (พร้อมพารามิเตอร์ที่ได้) เป็น OpenQASM 3 ในโฟลเดอร์ผล
 

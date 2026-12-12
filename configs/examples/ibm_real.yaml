@@ -1,0 +1,29 @@
+# รันบนเครื่องควอนตัมจริงของ IBM — train บน numpy (ฟรี) แล้ว sample บน IBM 1 job ต่อค่า p
+#
+# ก่อนใช้:  python scripts/ibm_quantum.py save   แล้ว   python scripts/ibm_quantum.py test
+# ขั้นที่ 1 (ไม่เสียโควตา): python run.py -c configs/examples/ibm_real.yaml
+#            -> ดู depth / 2q ของวงจรบนเครื่องจริงใน log และ results.json -> quantum.p1.resources
+# ขั้นที่ 2 (ส่งงานจริง):  python run.py -c configs/examples/ibm_real.yaml --set quantum.backends.ibm.dry_run=false
+#            -> ผลดิบใน ibm_counts_p1.json, job id ใน results.json -> ibm ; รันซ้ำจะดึงผล job เดิม (ไม่ส่งใหม่)
+experiment:
+  name: ibm_real
+
+quantum:
+  ansatz:
+    reps: [1]                   # วงจรตื้นที่สุด — p มากขึ้นบนเครื่องจริงมัก noise กลบสัญญาณ
+  train:
+    backend: numpy
+  sample:
+    backend: ibm
+    shots: 4096
+    fallback: null              # ห้ามสลับไปเครื่องจำลองเงียบ ๆ — ถ้าเชื่อมต่อไม่ได้ให้เห็นใน skipped
+  backends:
+    ibm:
+      backend_name: null        # null = คิวว่างสุด หรือระบุ เช่น ibm_torino
+      mode: job                 # Open plan: job หรือ batch
+      dynamical_decoupling: true
+      twirling: false
+      max_2q: 1500
+      dry_run: true
+  resources:
+    target: ibm                 # นับเกตตาม topology ของเครื่องที่เชื่อมต่อ

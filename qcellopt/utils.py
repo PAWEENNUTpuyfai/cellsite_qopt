@@ -97,3 +97,26 @@ def to_jsonable(obj):
     if isinstance(obj, (np.bool_,)):
         return bool(obj)
     return obj
+
+
+def load_dotenv(path=None, override=False):
+    """อ่านไฟล์ .env (KEY=VALUE ต่อบรรทัด) เข้า os.environ — ไม่ต้องติดตั้ง python-dotenv
+    path=None: หา .env ในโฟลเดอร์ปัจจุบันและโฟลเดอร์โปรเจกต์   คืนรายชื่อตัวแปรที่ตั้ง (ไม่คืนค่า)"""
+    import os
+    from pathlib import Path
+    cands = [Path(path)] if path else [Path.cwd() / ".env", Path(__file__).resolve().parent.parent / ".env"]
+    done = []
+    for p in cands:
+        if not p.is_file():
+            continue
+        for line in p.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip().removeprefix("export ").strip(), v.strip().strip('"').strip("'")
+            if k and (override or k not in os.environ):
+                os.environ[k] = v
+                done.append(k)
+        break
+    return done

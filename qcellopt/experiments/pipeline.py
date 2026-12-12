@@ -199,6 +199,9 @@ def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
     reps_list = acfg.get("reps", [1])
     reps_list = reps_list if isinstance(reps_list, list) else [reps_list]
     evaluator = CostEvaluator(qubo)
+    if tcfg.get("backend") == "ibm" and not (qcfg.get("backends", {}).get("ibm") or {}).get("allow_train", False):
+        raise ValueError("quantum.train.backend = ibm จะส่งงาน maxiter × restarts ครั้งไปเครื่องจริง (เปลืองโควตามาก) "
+                         "— ใช้ train บน numpy/aer แล้ว sample บน ibm หรือตั้ง quantum.backends.ibm.allow_train=true ถ้าตั้งใจ")
     with timer("7.quantum.backend_setup"):
         train_be = make_backend(tcfg.get("backend", "numpy"), qcfg, qubo.n, seed)
         try:
@@ -217,6 +220,20 @@ def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
     rcfg = qcfg.get("resources") or {}
     run_dir = Path(res["run_dir"])
     prev = None
+    try:
+        _quantum_loop(reps_list, acfg, tcfg, scfg, rcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
+                      verbose, evaluator, train_be, sample_be, sample_name, run_dir, prev)
+    finally:   # ปิด session/batch ของ IBM เสมอ และบันทึก job ที่ส่งไป (รวม job ที่ยังไม่เสร็จ)
+        for be in {id(b): b for b in (train_be, sample_be) if b is not None}.values():
+            if hasattr(be, "jobs"):
+                res["ibm"] = dict(backend=be.backend.name, jobs=be.jobs)
+                res["ibm_job_ids"] = be.job_ids
+            if hasattr(be, "close"):
+                be.close()
+
+
+def _quantum_loop(reps_list, acfg, tcfg, scfg, rcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
+                  verbose, evaluator, train_be, sample_be, sample_name, run_dir, prev):
     for p in reps_list:
         key = f"p{p}"
         ansatz = make_ansatz(acfg.get("name", "qaoa"), qubo, enc, p, acfg)
@@ -233,6 +250,10 @@ def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
             shots = int(scfg.get("shots", 4096))
             with timer(f"7.quantum.{key}.sample"):
                 idx, w = sample_be.distribution(ansatz, theta, shots)
+            if getattr(sample_be, "last_counts", None) is not None:   # ผลดิบจากเครื่องจริง เก็บไว้วิเคราะห์ภายหลัง
+                (run_dir / f"ibm_counts_{key}.json").write_text(json.dumps(sample_be.last_counts), encoding="utf-8")
+                out["ibm_job"] = sample_be.jobs[-1]
+                sample_be.last_counts = None
             exact = None
             if sample_be.exact and scfg.get("emulate_shots", True):
                 # backend แบบ exact: สุ่ม shot จากการแจกแจงเพื่อให้ "คำตอบที่ดีที่สุดที่พบ" เทียบกับเครื่องจริงได้
@@ -263,8 +284,6 @@ def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
         _log(verbose, f"[quantum] {acfg.get('name')} p={p}: train={fval:.4f}  P(opt)={m.get('p_optimal', float('nan')):.3f}"
                       f"  P(feas)={m.get('p_feasible', float('nan')):.3f}  best={m.get('best_cost')}"
                       f"  depth={r.get('depth')} 2q={r.get('n_2q')}")
-    if hasattr(sample_be, "job_ids"):
-        res["ibm_job_ids"] = sample_be.job_ids
 
 
 def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):

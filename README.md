@@ -94,5 +94,5 @@ cellsite_qopt/
 | QUBO 3 encoding × 3 วิธี penalty, ตรวจ ground state | ✅ |
 | QAOA (numpy) X / XY mixer, HEA (Qiskit) | ✅ numpy ตรงกับ Qiskit Statevector (ตรวจในเทสต์) |
 | Aer (ไม่มี noise / noise จาก FakeBrisbane), นับเกต, ส่งออก QASM 3 | ✅ ทดสอบกับ qiskit 2.6.2 |
-| **IBM เครื่องจริง** | ⚠️ เขียนแล้ว ยังไม่ได้ส่งงานจริง — ต้องเติม token/instance ดู `docs/TODO_TO_RUN.md` |
+| **IBM เครื่องจริง** | ✅ พร้อมใช้ (ทดสอบด้วย fake backend) — `python scripts/ibm_quantum.py save` → `check` → `test` แล้ว `python run.py -c configs/examples/ibm_real.yaml` ดู `docs/TODO_TO_RUN.md` หัวข้อ A |
 | **ns-3** gain (`ns3_run`) + ตรวจด้วย LTE (`validation.ns3_lte`) | ✅ ใช้ ns-3-dev ใน WSL; gain ตรงกับสูตร UMa (< 0.001 dB), SINR ของ LTE ตรงกับสูตร SINR (ตรวจในเทสต์) |
