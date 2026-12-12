@@ -30,6 +30,7 @@ class Sector:
     height_m: float
     azimuth_deg: float
     tilt_deg: float = 0.0
+    sector_id: str = ""  # รหัส sector เดิมในไฟล์ (ใช้จับคู่กับข้อมูลวัด เช่น enb_id + sector_id)
 
 
 @dataclass
@@ -41,6 +42,7 @@ class Network:
     tp_height_m: float = 1.5
     serving: np.ndarray = None       # (U,) sector ที่ให้บริการจุด u
     gain: np.ndarray = None          # (U, n) channel gain เชิงเส้นจาก sector j ไปยังจุด u
+    tp_info: pd.DataFrame = None     # (U แถว) ข้อมูลเดิมของจุดทดสอบจากไฟล์ (lat/lon, ค่าที่วัดได้)
 
     @property
     def n_sectors(self):
@@ -161,18 +163,18 @@ def file_sites(fc, seed=0):
     if fc.get("coords", "xy") == "latlon":
         lat = df[cols["lat"]].astype(float).to_numpy()
         lon = df[cols["lon"]].astype(float).to_numpy()
-        ref = center if center else (lat.mean(), lon.mean())       # center = [lat, lon]
-        x = EARTH_R * np.radians(lon - ref[1]) * np.cos(np.radians(ref[0]))
-        y = EARTH_R * np.radians(lat - ref[0])
+        ref = tuple(map(float, center)) if center else (float(lat.mean()), float(lon.mean()))  # center = [lat, lon]
+        x, y = latlon_to_xy(lat, lon, ref)
         cxy = (0.0, 0.0)
     else:
+        ref = None
         x = df[cols["x"]].astype(float).to_numpy()
         y = df[cols["y"]].astype(float).to_numpy()
         cxy = tuple(center) if center else (x.mean(), y.mean())    # center = [x, y]
     df = df.assign(_x=x, _y=y, _d=np.hypot(x - cxy[0], y - cxy[1])).sort_values("_d", kind="stable")
 
     if cols["site_id"] in df:
-        df = df.assign(_site=df[cols["site_id"]].astype(str))
+        df = df.assign(_site=df[cols["site_id"]].map(_id_str))
     else:   # ไม่มีรหัสสถานี: ถือว่าพิกัดเดียวกัน (ปัด 1 m) = สถานีเดียวกัน
         df = df.assign(_site=[f"{a:.0f}_{b:.0f}" for a, b in zip(df._x, df._y)])
     if sel.get("radius_m"):
@@ -203,5 +205,25 @@ def file_sites(fc, seed=0):
             float(r._x), float(r._y),
             float(col(r, "height", dflt.get("height_m", 25.0))),
             float(col(r, "azimuth", dflt.get("azimuth_deg", 0.0))) % 360,
-            float(col(r, "tilt", dflt.get("tilt_deg", 0.0)))))
-    return sectors, {"path": str(path), "n_rows_used": len(df)}
+            float(col(r, "tilt", dflt.get("tilt_deg", 0.0))),
+            _id_str(sec)))
+    meta = {"path": str(path), "n_rows_used": len(df)}
+    if ref is not None:   # จุดอ้างอิงของการแปลง lat/lon -> x/y (จุดทดสอบจากไฟล์ lat/lon ต้องใช้จุดเดียวกัน)
+        meta["ref_latlon"] = list(ref)
+    return sectors, meta
+
+
+def _id_str(v):
+    """รหัสเป็นข้อความเดียวกันไม่ว่าอ่านมาเป็น int / float / str (12, 12.0, "12" -> "12")"""
+    try:
+        f = float(v)
+        return str(int(f)) if f.is_integer() else str(v)
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def latlon_to_xy(lat, lon, ref):
+    """แปลง lat/lon -> x/y (m) แบบ equirectangular รอบจุดอ้างอิง ref = (lat0, lon0)"""
+    lat, lon = np.asarray(lat, float), np.asarray(lon, float)
+    return (EARTH_R * np.radians(lon - ref[1]) * np.cos(np.radians(ref[0])),
+            EARTH_R * np.radians(lat - ref[0]))

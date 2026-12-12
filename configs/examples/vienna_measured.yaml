@@ -1,0 +1,36 @@
+# เสาจริง + ผู้ใช้จริงจากชุดข้อมูล Vienna 4G/5G
+#   เสา       : estimated_cell_info/cell_info_final_lte  (lat/lon, azimuth, ความสูง)
+#   จุดทดสอบ  : phone/phone_data_lte  ตำแหน่งที่โทรศัพท์วัดจริง + sector ที่ให้บริการ (enb_id, sector_id)
+# ผลเพิ่มเติม: results/<ชื่อ>/test_points.csv  (SINR / pathloss ที่วัดได้ เทียบกับแบบจำลอง)
+experiment:
+  name: vienna_measured
+
+network:
+  source: file
+  file:
+    path: ../Vienna-full-4G-5G-dataset-v1.0.3/Vienna-full-4G-5G-dataset-v1.0.3/estimated_cell_info/cell_info_final_lte.parquet
+    coords: latlon
+    columns: {site_id: enb_id, sector_id: sector_id, lat: latitude, lon: longitude, height: height_m, azimuth: azimuth_deg}
+    filters: {operator: A, channel_number: 1700}   # ความถี่เดียวกันจึงรบกวนกัน
+    select: {center: [48.2020, 16.3687], max_sites: 3, max_sectors: 5, dedupe_azimuth_deg: 20}
+    defaults: {tilt_deg: 6}
+  test_points:
+    mode: file
+    file: ../Vienna-full-4G-5G-dataset-v1.0.3/Vienna-full-4G-5G-dataset-v1.0.3/phone/phone_data_lte.parquet
+    coords: latlon                                   # แปลงด้วยจุดอ้างอิงเดียวกับเสา (network.file.select.center)
+    columns: {site_id: enb_id, sector_id: sector_id, lat: latitude, lon: longitude}
+    filters: {operator: A, channel_number: 1700}     # ต้องเป็น operator / ความถี่เดียวกับเสา
+    max_dist_m: 400                                  # ตัดจุดที่ไกลจาก sector ที่ให้บริการเกินนี้
+    per_sector: 1                                    # 1 จุด = 1 เงื่อนไข SINR (ยิ่งมากโจทย์ยิ่งยาก)
+    pick: random                                     # random | worst | best (เรียงตาม pick_column)
+    pick_column: sinr_db
+
+channel:
+  pathloss: tr38901_uma
+  frequency_ghz: 1.8
+
+problem:
+  sinr_target_db: 4.0      # จุดวัดจริงไม่อยู่บนแนวลำคลื่น: ≤ 2 dB ง่ายเกิน (greedy = optimum), 17 dB ไม่มีคำตอบ
+
+encoding:
+  unbalanced: {lambda1: 20.0, lambda2: 100.0}

@@ -8,7 +8,7 @@
 6 classical : baseline ระดับ QUBO (simulated annealing)
 7 quantum   : ทุกค่า p: หาพารามิเตอร์ (train backend) -> สุ่มวัด (sample backend) -> ตัวชี้วัด + นับเกต
 8 validate  : ตรวจคำตอบด้วย ns-3 — จำลอง LTE ด้วยกำลังส่งที่ได้ แล้ววัด SINR จริง (+ เทียบ gain กับ ns-3)
-9 บันทึกผล  : results/<name>_<เวลา>/
+9 บันทึกผล  : results/<name>_<เวลา>/  (report.xlsx + report.md = สรุปทุกค่าของการรันนี้ ดู report.py)
 """
 import datetime as dt
 import json
@@ -45,6 +45,32 @@ def make_run_dir(cfg, out_dir=None):
     return out_dir
 
 
+def _measured_vs_model(net, problem, run_dir):
+    """บันทึก test_points.csv (ค่าที่วัดได้ + ค่าจากแบบจำลอง) และสรุปความต่างเฉลี่ย (แบบจำลอง − วัดจริง)
+
+    model_coupling_loss_db = −gain ของ sector ที่ให้บริการ (รวม pathloss + antenna gain) เทียบกับ pathloss_db ที่โทรศัพท์รายงาน
+    model_sinr_max_db      = SINR เมื่อทุก sector ส่งกำลังสูงสุด (โหลดเต็ม) จึงมักต่ำกว่า sinr_db ที่วัดได้ในโหลดจริง
+    """
+    U = np.arange(problem.n_ues)
+    df = net.tp_info.copy()
+    df.insert(0, "ue_id", U)
+    df["serving_sector"] = problem.serving
+    df["serving_name"] = [net.sectors[j].name for j in problem.serving]
+    df["x_m"], df["y_m"] = net.test_points[:, 0], net.test_points[:, 1]
+    df["dist_m"] = np.hypot(*(net.test_points - net.sector_xy()[problem.serving]).T)
+    df["model_coupling_loss_db"] = -10 * np.log10(problem.gain[U, problem.serving])
+    df["model_sinr_max_db"] = 10 * np.log10(problem.sinr(np.full(problem.n_sectors, problem.n_levels - 1))[0])
+    df.to_csv(run_dir / "test_points.csv", index=False)
+    out = {"n_points": int(len(df))}
+    if "pathloss_db" in df and df["pathloss_db"].notna().any():
+        out["loss_model_minus_measured_db"] = float((df.model_coupling_loss_db - df.pathloss_db.astype(float)).mean())
+    for c in ("sinr_db", "cinr_db"):
+        if c in df and df[c].notna().any():
+            out["sinr_model_minus_measured_db"] = float((df.model_sinr_max_db - df[c].astype(float)).mean())
+            break
+    return out
+
+
 def run_experiment(cfg, out_dir=None, verbose=True):
     run_dir = make_run_dir(cfg, out_dir)
     timer = Timer()
@@ -69,6 +95,11 @@ def run_experiment(cfg, out_dir=None, verbose=True):
     pd.DataFrame(10 * np.log10(net.gain), columns=[f"sector{j}" for j in range(net.n_sectors)]
                  ).assign(serving=net.serving, x_m=net.test_points[:, 0], y_m=net.test_points[:, 1]
                           ).to_csv(run_dir / "gain_db.csv", index_label="ue_id")
+    if net.tp_info is not None:
+        res["measured_vs_model"] = _measured_vs_model(net, problem, run_dir)
+        if res["measured_vs_model"]:
+            _log(verbose, "[measured] " + ", ".join(f"{k}={v:+.2f}" if isinstance(v, float) else f"{k}={v}"
+                                                    for k, v in res["measured_vs_model"].items()))
     res["problem"] = dict(n_sectors=problem.n_sectors, n_levels=problem.n_levels, n_test_points=problem.n_ues,
                           levels_w=problem.levels_w, sinr_target_db=cfg["problem"]["sinr_target_db"],
                           noise_dbm=10 * np.log10(problem.noise_w * 1000), objective=problem.meta["objective"],
@@ -153,6 +184,12 @@ def run_experiment(cfg, out_dir=None, verbose=True):
     with open(run_dir / "results.json", "w", encoding="utf-8") as f:
         json.dump(to_jsonable(res), f, ensure_ascii=False, indent=2)
     summary_table(res).to_csv(run_dir / "summary.csv", index=False)
+    try:   # รายงานสรุป: สถานี, ผู้ใช้, gain (ns-3/3GPP), ค่าที่ใช้, ผลของทุกวิธี
+        from .report import write_report
+        write_report(cfg, net, problem, to_jsonable(res), run_dir)
+    except Exception as e:  # ไม่ให้รายงานทำให้ทั้งการทดลองล้ม
+        res["skipped"]["report"] = repr(e)
+        _log(verbose, f"[report] ข้าม: {e!r}")
     _log(verbose, f"[saved] {run_dir}")
     return res
 

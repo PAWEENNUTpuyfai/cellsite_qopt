@@ -164,3 +164,58 @@ def test_ns3_lte_sinr_matches_formula(tmp_path):
     out = run_lte(cfg, net, pr, {"max_power": [pr.n_levels - 1] * pr.n_sectors}, tmp_path)
     v = out["methods"]["max_power"]
     assert v["n_ue_no_report"] == 0 and v["phy_check_max_abs_db"] < 1e-3
+
+
+def _latlon_files(tmp_path):
+    """เสา 2 site (lat/lon) + ไฟล์ข้อมูลวัดที่อ้างถึงเสาด้วย enb_id / sector_id"""
+    import pandas as pd
+    sites = pd.DataFrame(dict(enb_id=[10, 10, 20], sector_id=[1, 2, 1], latitude=[48.200, 48.200, 48.205],
+                              longitude=[16.360, 16.360, 16.370], height_m=30, azimuth_deg=[0, 180, 90]))
+    meas = pd.DataFrame(dict(enb_id=[10, 10, 20, 20, 99], sector_id=[1, 2, 1, 1, 1],
+                             latitude=[48.201, 48.199, 48.205, 48.2052, 48.201],
+                             longitude=[16.360, 16.360, 16.372, 16.3721, 16.361],
+                             sinr_db=[5.0, 3.0, 10.0, -2.0, 0.0], pathloss_db=[100.0, 101, 102, 103, 104],
+                             operator=["A", "A", "A", "A", "A"]))
+    sites.to_csv(tmp_path / "sites.csv", index=False)
+    meas.to_csv(tmp_path / "meas.csv", index=False)
+    return [f"network.source=file", f"network.file.path={(tmp_path / 'sites.csv').as_posix()}",
+            "network.file.coords=latlon", "network.file.columns={site_id: enb_id}",
+            "network.test_points.mode=file", f"network.test_points.file={(tmp_path / 'meas.csv').as_posix()}",
+            "network.test_points.coords=latlon", "network.test_points.filters={operator: A}"]
+
+
+def test_measured_points_share_site_frame_and_serving(tmp_path):
+    from qcellopt.network.sites import latlon_to_xy
+    cfg = load_config(None, _latlon_files(tmp_path) + ["network.test_points.per_sector=null"])
+    net = build_network(cfg)
+    ref = net.meta["ref_latlon"]
+    # จุดวัด 0 อยู่เหนือเสา 10 ไป 0.001° ≈ 111 m ในกรอบเดียวกับเสา
+    sx, sy = latlon_to_xy(48.200, 16.360, ref)
+    assert np.allclose(net.test_points[0], [sx, sy + 111.2], atol=1.0)
+    # จับคู่ (enb_id, sector_id) -> ลำดับ sector; จุดของ enb 99 (ไม่อยู่ในโจทย์) ถูกตัด
+    assert [net.sectors[j].name for j in net.tp_owner] == ["10-1", "10-2", "20-1", "20-1"]
+    assert list(net.tp_info.sinr_db) == [5.0, 3.0, 10.0, -2.0]
+
+
+def test_measured_points_pick_worst_per_sector(tmp_path):
+    cfg = load_config(None, _latlon_files(tmp_path) + ["network.test_points.per_sector=1",
+                                                       "network.test_points.pick=worst"])
+    net = build_network(cfg)
+    assert len(net.tp_owner) == 3 and sorted(net.tp_info.sinr_db) == [-2.0, 3.0, 5.0]
+
+
+def test_run_writes_report(tmp_path):
+    """ทุกการรันต้องมี report.md + report.xlsx ที่มีสถานี ผู้ใช้ gain และผลของทุกวิธี"""
+    import pandas as pd
+    from qcellopt.experiments.pipeline import run_experiment
+    cfg = load_config(None, ["channel.model=3gpp_analytic", "channel.fallback=null", "quantum.enabled=false",
+                             "validation.ns3_lte.enabled=false", "validation.ns3_gain_compare.enabled=false",
+                             "experiment.save_plots=false"])
+    res = run_experiment(cfg, tmp_path, verbose=False)
+    assert "report" not in res["skipped"]
+    assert (tmp_path / "report.md").exists()
+    xl = pd.read_excel(tmp_path / "report.xlsx", sheet_name=None)
+    assert {"1_inputs", "2_sites", "3_users", "4_gain_db", "6_methods", "7_sinr_per_user"} <= set(xl)
+    assert len(xl["2_sites"]) == 4 and len(xl["3_users"]) == 4
+    m = xl["6_methods"].set_index("method")
+    assert m.loc["brute_force", "cost"] == pytest.approx(res["reference"]["cost"])

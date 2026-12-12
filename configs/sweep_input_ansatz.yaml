@@ -1,0 +1,54 @@
+# เปรียบเทียบ input 3 แบบ × ansatz 3 แบบ (= 9 การทดลองต่อ seed)
+#   python sweep.py -c configs/sweep_input_ansatz.yaml
+# ผล: results/sweep_input_ansatz_sweep_<เวลา>/sweep_summary.csv  (คอลัมน์ input, ansatz = ชื่อ variant)
+experiment:
+  name: sweep_input_ansatz
+
+# ---- ค่าร่วมของทุกการทดลอง (ตั้งให้รอบทดลองเร็ว — งานจริงค่อยเพิ่ม)
+channel:
+  model: 3gpp_analytic          # รอบทดลอง: สูตร 3GPP ใน Python (เร็ว) | งานจริง: ns3_run
+validation:
+  ns3_lte: {enabled: false}     # รอบทดลอง: ปิดการตรวจด้วย ns-3 | งานจริง: true
+  ns3_gain_compare: {enabled: false}
+quantum:
+  ansatz:
+    reps: [1, 2]
+  train:
+    restarts: 2
+    maxiter: 150
+
+sweep:
+  variants:
+    # ---- input: เสา + จุดทดสอบ (ทุกแบบ = 4 sector × 3 ระดับ = 12 คิวบิตเมื่อใช้ one_hot)
+    input:
+      synthetic_boresight:      # เสาสุ่ม 2 ต้น แนวเส้นตรง, ผู้ใช้อยู่บนแนวลำคลื่น (ค่าตั้งต้น เหมือนต้นแบบ)
+        network.source: random
+        network.random.layout: line
+        network.test_points.mode: boresight
+      synthetic_random_ue:      # เสาสุ่มแบบ hex, ผู้ใช้สุ่มในพื้นที่ + ให้บริการโดย sector ที่แรงสุด
+        network.source: random
+        network.random.layout: hex
+        network.random.isd_m: 1000          # 2500 m: ผู้ใช้ขอบเซลล์ SINR < 0 dB แม้ส่งเต็มกำลัง -> ไม่มีคำตอบ
+        network.test_points.mode: random
+        network.test_points.n_random: 8
+        network.test_points.serving: strongest
+        problem.sinr_target_db: 0           # 6 dB ไม่มีคำตอบ; 0 dB greedy มักหาไม่เจอ -> โจทย์ไม่ง่าย
+      vienna_measured:          # เสาจริง + ตำแหน่งผู้ใช้ที่วัดจริง (Vienna, operator A, 1.8 GHz)
+        config: configs/examples/vienna_measured.yaml
+        network.file.select.max_sectors: 4
+        network.test_points.serving: strongest   # owner (sector ตามข้อมูลวัด) มักไม่มีคำตอบ: ในแบบจำลอง
+                                                 # sector อื่นแรงกว่า -> SINR ≈ −10 dB แม้ส่งเต็มกำลัง
+    # ---- ansatz
+    ansatz:
+      qaoa_x:                   # QAOA มาตรฐาน (mixer X)
+        quantum.ansatz.name: qaoa
+        quantum.ansatz.qaoa.mixer: x
+      qaoa_xy_ring:             # QAOA + XY mixer (รักษาเงื่อนไข one-hot)
+        quantum.ansatz.name: qaoa
+        quantum.ansatz.qaoa.mixer: xy_ring
+      hea:                      # hardware-efficient ansatz (EfficientSU2, linear) — ต้องใช้ Qiskit
+        quantum.ansatz.name: hea
+        quantum.train.backend: statevector
+  seeds: [1]
+  save_plots: false
+  verbose: false

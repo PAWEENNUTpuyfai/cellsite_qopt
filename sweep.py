@@ -7,6 +7,13 @@
       grid:                         # ทุกการจับคู่ของค่าในลิสต์
         encoding.name: [one_hot, unary, binary]
         quantum.ansatz.qaoa.mixer: [x, xy_ring]
+      variants:                     # (ไม่บังคับ) ชุดค่าที่ตั้งพร้อมกันหลายตัว — จับคู่ทุกกลุ่ม × grid
+        input:                      # ชื่อกลุ่ม -> คอลัมน์ในตารางผล
+          synthetic: {network.random.layout: hex}
+          vienna: {config: configs/examples/vienna_measured.yaml}   # config = รวมไฟล์ YAML ทั้งไฟล์
+        ansatz:
+          qaoa_x: {quantum.ansatz.name: qaoa, quantum.ansatz.qaoa.mixer: x}
+          hea: {quantum.ansatz.name: hea}
       seeds: [1, 2, 3]              # (ไม่บังคับ) ทำซ้ำหลาย seed = หลายเครือข่ายสุ่ม
 ผลรวม: results/<name>_sweep_<เวลา>/sweep_summary.csv
 """
@@ -18,8 +25,20 @@ import sys
 
 import pandas as pd
 
-from qcellopt.config import load_config, resolve_path, set_dotted
+import yaml
+
+from qcellopt.config import deep_update, load_config, resolve_path, set_dotted
 from qcellopt.experiments import safe_run, summary_table
+
+def apply_variant(cfg, overrides):
+    """ตั้งค่าของ variant หนึ่ง: key config = รวมไฟล์ YAML, key อื่นเป็น dotted key"""
+    ov = dict(overrides or {})
+    if "config" in ov:
+        with open(resolve_path(ov.pop("config")), encoding="utf-8") as f:
+            deep_update(cfg, yaml.safe_load(f) or {})
+    for k, v in ov.items():
+        set_dotted(cfg, k, copy.deepcopy(v))
+
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
@@ -33,17 +52,23 @@ if __name__ == "__main__":
     seeds = sw.get("seeds") or [base["experiment"]["seed"]]
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     root = resolve_path(base["experiment"].get("output_dir", "results")) / f"{base['experiment']['name']}_sweep_{stamp}"
-    keys = list(grid)
+    variants = sw.get("variants") or {}
+    vkeys = list(variants)
+    vcombos = list(itertools.product(*(list(g.items()) for g in variants.values()))) or [()]
+    keys = vkeys + list(grid)
     rows = []
     combos = list(itertools.product(*grid.values())) or [()]
-    for n_run, (seed, combo) in enumerate(itertools.product(seeds, combos)):
+    runs = list(itertools.product(seeds, vcombos, combos))
+    for n_run, (seed, vcombo, combo) in enumerate(runs):
         cfg = copy.deepcopy(base)
+        for _, ov in vcombo:
+            apply_variant(cfg, ov)
         cfg["experiment"]["seed"] = seed
         cfg["experiment"]["save_plots"] = sw.get("save_plots", False)
-        for k, v in zip(keys, combo):
+        for k, v in zip(grid, combo):
             set_dotted(cfg, k, v)
-        tag = dict(zip(keys, combo), seed=seed)
-        print(f"\n=== [{n_run + 1}/{len(seeds) * len(combos)}] {tag}")
+        tag = {**{g: name for g, (name, _) in zip(vkeys, vcombo)}, **dict(zip(grid, combo)), "seed": seed}
+        print(f"\n=== [{n_run + 1}/{len(runs)}] {tag}")
         res = safe_run(cfg, root / f"run{n_run:03d}", verbose=sw.get("verbose", False))
         if "error" in res:
             print("   ข้าม:", res["error"])

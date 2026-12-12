@@ -38,7 +38,13 @@ network:
     spread_deg: 30              # (boresight) กระจายมุม ±spread เมื่อ per_sector > 1
     n_random: 20                # (random) จำนวนจุด
     margin_frac: 0.5            # (random) ขยายกรอบพื้นที่
-    file: null                  # (file) csv ที่มี x_m, y_m [, serving_sector]
+    file: null                  # (file) csv/xlsx/parquet ของตำแหน่ง UE หรือข้อมูลวัดจริง (per_sector ด้านบนใช้ด้วย; null = ทุกจุด)
+    coords: xy                  # (file) xy (x_m, y_m) | latlon (แปลงด้วยจุดอ้างอิงเดียวกับเสา)
+    columns: {}                 # (file) map ชื่อคอลัมน์ {x, y, lat, lon, site_id: enb_id, sector_id, serving_sector}
+    filters: {}                 # (file) เช่น {operator: A, channel_number: 1700}
+    max_dist_m: null            # (file) ตัดจุดที่ไกลจาก sector ที่ให้บริการเกินนี้
+    pick: random                # (file) random | worst | best — เลือกจุดตาม pick_column เมื่อกำหนด per_sector
+    pick_column: sinr_db
     serving: owner              # owner (sector เจ้าของจุด) | strongest (gain สูงสุด)
     height_m: 1.5
 

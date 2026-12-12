@@ -23,14 +23,14 @@
 | 6 baseline บน QUBO | เทียบอย่างยุติธรรมบน QUBO เดียวกัน | `classical/` | `sa_qubo` (simulated annealing) |
 | 7 quantum | หา γ, β (train) → วัดผล (sample) → นับเกต | `quantum/` | ansatz `qaoa` (mixer `x`/`xy_ring`/`xy_full`), `hea`; backend `numpy`/`statevector`/`aer`/`ibm` |
 | 8 validate | จำลอง LTE ใน ns-3 ด้วยกำลังส่งของทุกวิธี → SINR จริงผ่านเป้าหรือไม่; เทียบ gain กับ ns-3 | `ns3/validate.py` | `ns3_lte.channel`: `ns3_model` / `gain_matrix` |
-| 9 บันทึก | ผล + เวลาแต่ละขั้น | `results/<ชื่อ>_<เวลา>/` | `results.json`, `summary.csv`, `ns3_validation.csv`, `network.png`, `circuit_*.qasm` |
+| 9 บันทึก | ผล + เวลาแต่ละขั้น | `results/<ชื่อ>_<เวลา>/` | **`report.xlsx` / `report.md`** (สรุปสถานี, ผู้ใช้, gain จาก ns-3/3GPP, ค่าที่ใช้, ผลทุกวิธี, SINR รายผู้ใช้), `results.json`, `summary.csv`, `ns3_validation.csv`, `network.png`, `circuit_*.qasm` |
 
 ## ติดตั้งและรัน
 
 ```powershell
 cd "D:\cell site\cellsite_qopt"
 pip install -r requirements.txt
-python -m pytest -q                       # ทดสอบ 28 ข้อ (ns-3 2 ข้อ, Qiskit 3 ข้อ — ข้ามถ้าไม่มี)
+python -m pytest -q                       # ทดสอบ 30 ข้อ (ns-3 2 ข้อ, Qiskit 3 ข้อ — ข้ามถ้าไม่มี)
 python run.py                             # ค่าตั้งต้น: 2 site × 2 sector × 3 ระดับ = 12 คิวบิต (one-hot), gain + ตรวจผลด้วย ns-3
 ```
 
@@ -43,6 +43,7 @@ python run.py --set quantum.backends.aer.noise=fake:FakeBrisbane --set quantum.r
 python run.py --set quantum.ansatz.name=hea --set quantum.train.backend=statevector
 python run.py -c configs/examples/from_file_xy.yaml      # นำเข้าเสาจาก data/sites_example.csv
 python run.py -c configs/examples/vienna_lte.yaml        # เสาจริงจากชุดข้อมูล Vienna (lat/lon)
+python run.py -c configs/examples/vienna_measured.yaml   # เสาจริง + ตำแหน่งผู้ใช้ที่วัดจริง (Vienna phone) -> test_points.csv เทียบค่าวัดกับแบบจำลอง
 python scripts/prepare_shanghai.py; python run.py -c configs/examples/shanghai_telecom.yaml   # เสาจริงจาก Shanghai Telecom
 python run.py -c configs/examples/ns3_full.yaml          # ns-3 สุ่ม LOS + shadowing
 python run.py -c configs/examples/prototype_tr36942.yaml # ค่าชุดเดิม (สูตร TR 36.942) + ตรวจด้วย ns-3
