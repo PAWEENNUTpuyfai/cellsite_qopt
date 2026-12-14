@@ -79,6 +79,7 @@ def inputs_table(cfg, net, problem, res):
         ("problem", "objective", problem.meta.get("objective")),
         ("problem", "sinr_target_db", _get(cfg, "problem.sinr_target_db")),
         ("problem", "noise_dbm", round(float(_db(problem.noise_w * 1000)), 2)),
+        ("problem", "noise มาจาก", problem.meta.get("noise_source")),
         ("problem", "ระดับกำลังส่ง (dBm)", [_dbm(w) or "off" for w in problem.levels_w]),
         ("problem", "ระดับกำลังส่ง (W)", [round(float(w), 3) for w in problem.levels_w]),
         ("problem", "energy_model", _get(cfg, "problem.energy_model")),

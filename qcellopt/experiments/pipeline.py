@@ -37,6 +37,12 @@ def _log(verbose, *a):
 
 
 def make_run_dir(cfg, out_dir=None):
+    """สร้างโฟลเดอร์เก็บผลของการรันครั้งนี้ แล้วคืนเป็น Path (= run_dir ที่ส่งต่อให้ทุกขั้น)
+
+      cfg     : dict config (ใช้ cfg["experiment"]["name"] และ ["output_dir"])
+      out_dir : ถ้าระบุ (run.py --out, sweep.py) ใช้โฟลเดอร์นั้นเลย
+                ถ้า None -> <output_dir>/<name>_<YYYYmmdd-HHMMSS>  เช่น results/default_20261211-135614
+    """
     if out_dir is None:
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         out_dir = resolve_path(cfg["experiment"].get("output_dir", "results")) / f"{cfg['experiment']['name']}_{stamp}"
@@ -50,6 +56,9 @@ def _measured_vs_model(net, problem, run_dir):
 
     model_coupling_loss_db = −gain ของ sector ที่ให้บริการ (รวม pathloss + antenna gain) เทียบกับ pathloss_db ที่โทรศัพท์รายงาน
     model_sinr_max_db      = SINR เมื่อทุก sector ส่งกำลังสูงสุด (โหลดเต็ม) จึงมักต่ำกว่า sinr_db ที่วัดได้ในโหลดจริง
+
+    net.tp_info : DataFrame ข้อมูลเดิมของจุดทดสอบที่อ่านจากไฟล์วัดจริง (มีเฉพาะ dataset ที่มีค่าวัด)
+    U           : ดัชนี UE 0..U-1 ใช้คู่กับ problem.serving เพื่อดึง gain ของ sector ที่ให้บริการ
     """
     U = np.arange(problem.n_ues)
     df = net.tp_info.copy()
@@ -72,6 +81,30 @@ def _measured_vs_model(net, problem, run_dir):
 
 
 def run_experiment(cfg, out_dir=None, verbose=True):
+    """รันการทดลองหนึ่งครั้งตามขั้น 1-9 (ดูหัวไฟล์) แล้วคืน res
+
+    เรียกจาก run.py, sweep.py (ผ่าน safe_run), tests/test_core.py
+      cfg     : dict config ที่ load จาก configs/*.yaml แล้ว (config.load_config)
+      out_dir : โฟลเดอร์ผล (None = สร้างอัตโนมัติ ดู make_run_dir)
+      verbose : พิมพ์ความคืบหน้าหรือไม่
+
+    ตัวแปรหลักที่ส่งต่อให้ขั้นอื่น
+      run_dir : Path โฟลเดอร์ผล (make_run_dir)
+      timer   : Timer จับเวลาแต่ละขั้น -> res["timing_s"]
+      res     : dict ผลทั้งหมด -> results.json  (คีย์: channel, problem, reference, qubo, classical, quantum,
+                validation, skipped, timing_s)
+      seed/rng: เลขสุ่มจาก cfg["experiment"]["seed"]
+      net     : Network (network/sites.py) เสา + จุดทดสอบ; compute_channel เติม net.gain, net.serving
+      problem : PowerControlProblem (problem/__init__.py) โจทย์ SINR + ต้นทุนพลังงาน
+      ccfg    : cfg["classical"]       methods : รายชื่อวิธี classical
+      sols    : {ชื่อวิธี: Solution} ผลของ classical (classical/__init__.py)
+      ctx     : ข้อมูลที่แชร์ระหว่าง baseline (reference_cost, qubo, encoding)
+      ref     : Solution ของ brute_force/milp ที่ผ่าน SINR = คำตอบอ้างอิง (None ถ้าไม่มี)
+      ref_cost: ต้นทุนของ ref
+      ecfg    : cfg["encoding"]
+      qubo    : QUBO (qubo.py)   enc : Encoding (encoding/encodings.py) แปลง choice <-> bit   qinfo : ข้อมูลของ QUBO
+      qcfg    : cfg["quantum"]
+    """
     run_dir = make_run_dir(cfg, out_dir)
     timer = Timer()
     res = dict(name=cfg["experiment"]["name"], run_dir=str(run_dir), skipped={})
@@ -91,6 +124,9 @@ def run_experiment(cfg, out_dir=None, verbose=True):
     if net.meta.get("channel_fallback"):
         res["skipped"]["channel"] = net.meta["channel_fallback"]
         _log(verbose, f"[channel] {net.meta['channel_fallback']}")
+    if net.meta.get("noise_fallback"):
+        res["skipped"]["noise"] = net.meta["noise_fallback"]
+        _log(verbose, f"[noise] {net.meta['noise_fallback']}")
     net.table().to_csv(run_dir / "sectors.csv", index=False)
     pd.DataFrame(10 * np.log10(net.gain), columns=[f"sector{j}" for j in range(net.n_sectors)]
                  ).assign(serving=net.serving, x_m=net.test_points[:, 0], y_m=net.test_points[:, 1]
@@ -102,9 +138,11 @@ def run_experiment(cfg, out_dir=None, verbose=True):
                                                     for k, v in res["measured_vs_model"].items()))
     res["problem"] = dict(n_sectors=problem.n_sectors, n_levels=problem.n_levels, n_test_points=problem.n_ues,
                           levels_w=problem.levels_w, sinr_target_db=cfg["problem"]["sinr_target_db"],
-                          noise_dbm=10 * np.log10(problem.noise_w * 1000), objective=problem.meta["objective"],
+                          noise_dbm=10 * np.log10(problem.noise_w * 1000), noise_source=problem.meta["noise_source"],
+                          ns3_noise=net.meta.get("ns3_noise"), objective=problem.meta["objective"],
                           search_space=problem.n_levels ** problem.n_sectors)
-    _log(verbose, f"[channel] model = {res['channel']['model']}")
+    _log(verbose, f"[channel] model = {res['channel']['model']}, noise = {res['problem']['noise_dbm']:.2f} dBm "
+                  f"({res['problem']['noise_source']})")
     _log(verbose, f"[network] {problem.n_sectors} sectors, {problem.n_ues} test points, "
                   f"{problem.n_levels} levels -> {problem.n_levels ** problem.n_sectors} combinations")
 
@@ -195,6 +233,18 @@ def run_experiment(cfg, out_dir=None, verbose=True):
 
 
 def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res, verbose):
+    """ขั้น 7: เตรียม backend แล้วเรียก _quantum_loop (ทุกตัวแปรรับมาจาก run_experiment)
+
+      acfg = qcfg["ansatz"]  (name, reps = ลิสต์ค่า p)
+      tcfg = qcfg["train"]   (backend ที่ใช้หาพารามิเตอร์, maxiter, restarts, ...)
+      scfg = qcfg["sample"]  (backend ที่ใช้สุ่มวัด, shots, fallback)
+      rcfg = qcfg["resources"] (ตั้งค่าการ transpile / นับเกต)
+      evaluator  : CostEvaluator คำนวณค่า QUBO ของ bitstring (quantum/train.py)
+      train_be   : backend สำหรับ train   sample_be : backend สำหรับ sample (None ถ้าใช้ไม่ได้)
+      sample_name: ชื่อ backend ที่ใช้ sample จริง (อาจเป็น fallback)
+      run_dir    : Path(res["run_dir"]) ใช้เก็บ ibm_counts_*.json และ circuit_*.qasm
+      prev       : พารามิเตอร์ของ p ก่อนหน้า (ใช้ warm start)
+    """
     acfg, tcfg, scfg = qcfg["ansatz"], qcfg["train"], qcfg["sample"]
     reps_list = acfg.get("reps", [1])
     reps_list = reps_list if isinstance(reps_list, list) else [reps_list]
@@ -234,6 +284,17 @@ def _run_quantum(cfg, qcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
 
 def _quantum_loop(reps_list, acfg, tcfg, scfg, rcfg, qubo, enc, problem, ref_cost, rng, seed, timer, res,
                   verbose, evaluator, train_be, sample_be, sample_name, run_dir, prev):
+    """วนทุกค่า p ใน reps_list: สร้าง ansatz -> train -> sample -> คำนวณตัวชี้วัด -> นับเกต -> res["quantum"]["p<p>"]
+
+    (พารามิเตอร์ทั้งหมดส่งมาจาก _run_quantum ดูความหมายที่นั่น)
+      p      : จำนวนชั้นของ QAOA/ansatz    key : "p1", "p2", ... ใช้เป็นชื่อในผล
+      ansatz : วงจร (quantum/ansatz.py)    starts : ลิสต์พารามิเตอร์เริ่มต้น (warm start + สุ่ม restarts ชุด)
+      theta  : พารามิเตอร์ที่ train ได้    fval : ค่า QUBO คาดหวังที่ได้   tinfo : ข้อมูลการ train
+      idx, w : ดัชนี bitstring ที่วัดได้ และน้ำหนัก (ความน่าจะเป็นหรือจำนวนครั้ง)
+      exact  : ตัวชี้วัดจากการแจกแจงจริง (เฉพาะ backend แบบ exact ก่อนจำลองการสุ่ม shot)
+      out    : ผลของ p นี้ -> res["quantum"][key]
+      qc     : วงจรที่ใส่พารามิเตอร์แล้ว (ใช้นับเกตและ export QASM)
+    """
     for p in reps_list:
         key = f"p{p}"
         ansatz = make_ansatz(acfg.get("name", "qaoa"), qubo, enc, p, acfg)
@@ -287,6 +348,13 @@ def _quantum_loop(reps_list, acfg, tcfg, scfg, rcfg, qubo, enc, problem, ref_cos
 
 
 def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):
+    """ขั้น 8: ตรวจคำตอบด้วย ns-3 (ns3/validate.py) ทุกตัวแปรรับมาจาก run_experiment
+
+      vcfg = cfg["validation"]   gc = vcfg["ns3_gain_compare"]   lc = vcfg["ns3_lte"]
+      ns3_errors : ข้อผิดพลาดที่ถือว่า "ข้าม" (เช่น ไม่มี ns-3 ในเครื่อง) แทนที่จะทำให้ทั้งการทดลองล้ม
+      cands      : {ชื่อวิธี: choice} คำตอบที่จะจำลองใน LTE (validate.candidates)
+      out        : ผลจาก gain_compare / run_lte -> res["validation"][...]
+    """
     vcfg = cfg.get("validation") or {}
     res["validation"] = {}
     ns3_errors = (MissingDependency, NotConfigured, RuntimeError, OSError, ValueError, subprocess.TimeoutExpired)
@@ -321,7 +389,12 @@ def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):
 
 
 def summary_table(res):
-    """ตารางสรุปหนึ่งแถวต่อวิธี (classical และ quantum แต่ละ p)"""
+    """ตารางสรุปหนึ่งแถวต่อวิธี (classical และ quantum แต่ละ p) -> summary.csv
+
+      res : dict ผลจาก run_experiment    ref : ต้นทุนของคำตอบอ้างอิง (ใช้คิด gap_to_opt = cost - ref)
+      s   : ผลของวิธี classical หนึ่งวิธี (Solution.__dict__)   o : ผลของ quantum หนึ่งค่า p
+      q   : res["qubo"]   r : จำนวนเกต/ความลึกหลัง transpile   lte : ผล ns-3 LTE ต่อวิธี
+    """
     ref = res["reference"]["cost"]
     rows = []
     for m, s in res["classical"].items():
@@ -348,6 +421,7 @@ def summary_table(res):
 
 
 def safe_run(cfg, out_dir=None, verbose=True):
+    """run_experiment ที่ไม่โยน exception (ใช้ใน sweep.py ให้รันชุดถัดไปต่อได้) คืน dict error + traceback ถ้าล้ม"""
     try:
         return run_experiment(cfg, out_dir, verbose)
     except Exception as e:

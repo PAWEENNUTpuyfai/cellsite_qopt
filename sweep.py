@@ -78,13 +78,15 @@ if __name__ == "__main__":
             print("   ข้ามส่วนควอนตัม:", res["skipped"]["quantum"])
         q = res.get("qubo", {})
         for _, r in summary_table(res).iterrows():
-            rows.append({**tag, **r.to_dict(), "qubo_qubits": q.get("n_qubits"),
+            rows.append({**tag, **r.to_dict(), "encoding": cfg["encoding"].get("name"),
+                         "mixer": (cfg["quantum"]["ansatz"].get("qaoa") or {}).get("mixer"),
+                         "qubits_per_sector": q.get("qubits_per_sector"), "qubo_qubits": q.get("n_qubits"),
                          "qubo_ground_ok": q.get("ground_state_matches_optimum"),
                          "qubo_build_s": res["timing_s"].get("5.qubo.build"),
                          "skipped": "; ".join(f"{k}: {v}" for k, v in res.get("skipped", {}).items())})
     root.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
     df.to_csv(root / "sweep_summary.csv", index=False)
-    cols = [c for c in keys + ["seed", "method", "cost", "gap_to_opt", "p_optimal", "p_feasible", "n_qubits", "depth", "n_2q", "error"] if c in df]
+    cols = [c for c in keys + ["qubits_per_sector", "seed", "method", "cost", "gap_to_opt", "p_optimal", "p_feasible", "n_qubits", "depth", "n_2q", "error"] if c in df]
     print(df[df.get("kind", pd.Series(dtype=str)).eq("quantum") | df.get("error", pd.Series(dtype=object)).notna()][cols].to_string(index=False))
     print(f"\n[saved] {root / 'sweep_summary.csv'}")

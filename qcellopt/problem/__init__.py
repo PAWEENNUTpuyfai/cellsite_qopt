@@ -102,7 +102,8 @@ def build_problem(cfg, net):
         levels = parse_levels(pc["power_levels_dbm"])
     per_level = OBJECTIVES.get_or_raise(pc.get("objective", "energy"))(levels, pc.get("energy_model") or {})
     return PowerControlProblem(
-        gain=net.gain, serving=net.serving, levels_w=levels, noise_w=noise_w(cfg["channel"]),
+        gain=net.gain, serving=net.serving, levels_w=levels,
+        noise_w=float(net.meta.get("noise_w") or noise_w(cfg["channel"])),   # compute_channel เลือกที่มา (ns-3 / Python)
         sinr_target=10 ** (float(pc["sinr_target_db"]) / 10),
         level_cost=np.tile(per_level, (net.n_sectors, 1)),
-        meta=dict(objective=pc.get("objective", "energy")))
+        meta=dict(objective=pc.get("objective", "energy"), noise_source=net.meta.get("noise_source", "python")))

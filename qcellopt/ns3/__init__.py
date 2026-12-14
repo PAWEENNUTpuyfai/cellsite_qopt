@@ -155,6 +155,45 @@ def load_gain_csv(path, net, with_los=False):
     return 10 ** (G / 10), los
 
 
+LTE_RB = {1.4e6: 6, 3e6: 15, 5e6: 25, 10e6: 50, 15e6: 75, 20e6: 100}
+
+
+def lte_n_rb(cfg):
+    """จำนวน RB ของ LTE: validation.ns3_lte.n_rb ถ้าตั้งไว้ ไม่เช่นนั้นจาก channel.noise.bandwidth_hz (10 MHz -> 50)
+    ใช้ทั้ง noise ของ optimizer (noise.csv) และการจำลอง LTE (validate.run_lte) ให้เป็นค่าเดียวกัน"""
+    vc = (cfg.get("validation") or {}).get("ns3_lte") or {}
+    if vc.get("n_rb"):
+        return int(vc["n_rb"])
+    bw = float(((cfg["channel"].get("noise") or {}).get("bandwidth_hz")) or 10e6)
+    return LTE_RB[min(LTE_RB, key=lambda b: abs(b - bw))]
+
+
+def noise_args(cfg):
+    """อาร์กิวเมนต์ noise ของ UE (nRb, noiseFigure) ที่ส่งให้ทุกโหมด"""
+    nz = cfg["channel"].get("noise") or {}
+    return dict(nRb=lte_n_rb(cfg), noiseFigure=float(nz.get("noise_figure_db", 9.0)))
+
+
+def load_noise_csv(path):
+    """noise.csv จาก ns-3 -> dict(noise_w, noise_dbm, n_rb, noise_figure_db, earfcn, bandwidth_hz) หรือ None ถ้าไม่มีไฟล์"""
+    path = Path(path)
+    if not path.exists():
+        return None
+    r = pd.read_csv(path).iloc[0]
+    return {k: (int(r[k]) if k in ("n_rb", "earfcn") else float(r[k])) for k in r.index}
+
+
+def ns3_noise(cfg, work_dir):
+    """โหมด noise -> dict จาก noise.csv (noise power ที่ UE ของโมดูล lte ใช้จริง)"""
+    runner = get_runner(cfg["channel"].get("ns3") or {})
+    Path(work_dir).mkdir(parents=True, exist_ok=True)
+    runner.run(work_dir, dict(mode="noise", **noise_args(cfg)))
+    out = load_noise_csv(Path(work_dir) / "noise.csv")
+    if out is None:
+        raise RuntimeError(f"ns-3 ไม่ได้เขียน {Path(work_dir) / 'noise.csv'}")
+    return out
+
+
 def channel_args(cfg):
     """อาร์กิวเมนต์ที่ทั้งสองโหมดใช้ร่วมกัน (จาก channel.*)"""
     ch = cfg["channel"]
@@ -170,8 +209,8 @@ def channel_args(cfg):
 
 
 def ns3_gain(cfg, net, work_dir):
-    """โหมด gain -> (G เชิงเส้น (U,n), los (U,n))"""
+    """โหมด gain -> (G เชิงเส้น (U,n), los (U,n))  และเขียน noise.csv ไว้ใน work_dir (อ่านด้วย load_noise_csv)"""
     runner = get_runner(cfg["channel"].get("ns3") or {})
     export_scenario(net, work_dir)
-    runner.run(work_dir, dict(mode="gain", **channel_args(cfg)))
+    runner.run(work_dir, dict(mode="gain", **channel_args(cfg), **noise_args(cfg)))
     return load_gain_csv(Path(work_dir) / "gain.csv", net, with_los=True)

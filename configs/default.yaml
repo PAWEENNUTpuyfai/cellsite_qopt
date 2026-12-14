@@ -67,7 +67,8 @@ channel:
     theta3db_deg: 10
     sla_v_db: 20
   noise:
-    bandwidth_hz: 10.0e+6
+    source: auto                # noise N ในเงื่อนไข SINR: auto (ns-3 ถ้า model = ns3_run) | ns3 (รัน ns-3 --mode=noise ถ้าจำเป็น) | python (-174 + 10log10(BW) + NF)
+    bandwidth_hz: 10.0e+6       # (python) bandwidth ที่คิด noise ; ns-3 ใช้ n_rb × 180 kHz (10 MHz -> 50 RB = 9 MHz)
     noise_figure_db: 9.0
   ns3:                          # ใช้โดย model = ns3_run / ns3_file และ validation.ns3_*
     ns3_root: auto              # auto = หา ~/ns-3-dev, ~/ns-3.* ให้เอง | หรือ path เช่น /home/user/ns-3-dev
@@ -98,7 +99,7 @@ classical:
 
 # ---------------------------------------------------------------- 5) encoding -> QUBO
 encoding:
-  name: one_hot                 # one_hot | unary | binary
+  name: one_hot                 # one_hot | domain_wall (= unary) | binary
   constraint_method: unbalanced # unbalanced | slack | none
   objective_weight: 1.0
   validity_weight: 2.0          # A: penalty ของรหัสที่ไม่ถูกต้อง

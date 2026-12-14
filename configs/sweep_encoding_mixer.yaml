@@ -1,0 +1,31 @@
+# เปรียบเทียบ encoding × mixer เฉพาะ 4 คู่ที่กำหนด (ไม่ใช่ทุกการจับคู่แบบ grid)
+#
+#   #  encoding     mixer  คิวบิต/sector (3 ระดับ)
+#   1  one_hot      X      3
+#   2  one_hot      XY     3     (XY mixer + เริ่มจาก W state -> อยู่ในสถานะที่ถูกต้องเสมอ)
+#   3  domain_wall  X      2
+#   4  binary       X      2     (3 ระดับ: รหัส 00,01,10 ถูกต้อง, 11 ถูกลงโทษ ; L=3 ค่ากำลังส่งตรงทุกค่า)
+#
+# รัน:  python sweep.py -c configs/sweep_encoding_mixer.yaml
+# ผล :  results/sweep_encoding_mixer_sweep_<เวลา>/sweep_summary.csv
+#       ดูแถว kind = quantum: คอลัมน์ combo, qubits_per_sector, n_qubits, depth, n_2q, p_valid, p_feasible, p_optimal, gap_to_opt
+#
+# เพิ่มคู่ใหม่: เพิ่มบรรทัดใน sweep.variants.combo   (mixer: x | xy_ring | xy_full ; xy ใช้ได้กับ one_hot เท่านั้น)
+experiment:
+  name: sweep_encoding_mixer
+
+quantum:
+  ansatz:
+    name: qaoa
+    reps: [1, 2, 3]
+
+sweep:
+  variants:
+    combo:
+      1_onehot_x:      {encoding.name: one_hot,     quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+      2_onehot_xy:     {encoding.name: one_hot,     quantum.ansatz.qaoa.mixer: xy_ring, quantum.ansatz.qaoa.init: auto}
+      3_domainwall_x:  {encoding.name: domain_wall, quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+      4_binary_x:      {encoding.name: binary,      quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+  seeds: [7]                    # ใส่หลาย seed เพื่อเฉลี่ยบนหลายเครือข่ายสุ่ม เช่น [1, 2, 3]
+  save_plots: false
+  verbose: false

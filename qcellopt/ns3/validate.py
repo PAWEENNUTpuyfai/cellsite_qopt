@@ -12,7 +12,8 @@ gain_compare : (เมื่อ channel.model ไม่ใช่ ns-3) ขอ ga
                และตรวจว่าคำตอบอ้างอิงยังผ่าน SINR ถ้าช่องสัญญาณเป็นแบบ ns-3
 
 ข้อสังเกตเรื่องความต่างของ SINR ที่ทำนาย กับ SINR จาก ns-3 LTE
-  - noise: Python ใช้ bandwidth_hz ทั้งหมด ส่วน LTE วัด noise บน nRb × 180 kHz (10 MHz -> 50 RB = 9 MHz, ต่างกัน 0.46 dB)
+  - noise: channel.noise.source = ns3 (หรือ auto + ns3_run) ใช้ noise จาก ns-3 เอง -> ตรงกัน (noise_diff_db = 0)
+           source = python ใช้ bandwidth_hz ทั้งหมด ส่วน LTE วัดบน nRb × 180 kHz (10 MHz -> 50 RB = 9 MHz, ต่างกัน 0.46 dB)
   - gain : ถ้า channel.model = 3gpp_analytic แต่ ns-3 ใช้ UMa/UMi/RMa ค่า path loss ต่างกันตามโมเดล
   - ช่องสัญญาณ LTE ไม่มี fading (ค่าตั้งต้น) และวัด SINR จากช่องควบคุม = interference เต็มโหลด ตรงกับสมมติฐานของโจทย์
 """
@@ -21,9 +22,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import channel_args, export_scenario, get_runner, load_gain_csv, ns3_gain
+from . import LTE_RB, channel_args, export_scenario, get_runner, lte_n_rb, load_gain_csv, ns3_gain
 
-LTE_RB = {1.4e6: 6, 3e6: 15, 5e6: 25, 10e6: 50, 15e6: 75, 20e6: 100}
 OFF_DBM = -100.0   # sector ที่ปิด (p = 0) ให้ส่ง -100 dBm (เท่ากับไม่ส่ง)
 
 
@@ -33,7 +33,17 @@ def n_rb_for(bandwidth_hz):
 
 
 def candidates(res, sols, problem, wanted):
-    """รวบรวมคำตอบที่จะตรวจ: {ชื่อ: choice}  wanted = all หรือ ลิสต์ชื่อ (classical, quantum_p1, ...)"""
+    """รวบรวมคำตอบที่จะตรวจ: {ชื่อ: choice}  wanted = all หรือ ลิสต์ชื่อ (classical, quantum_p1, ...)
+
+    เรียกจาก pipeline._run_validation
+      res     : dict ผลการทดลองทั้งหมด (สร้างใน pipeline.run_experiment) ใช้ res["quantum"][key]["metrics"]["best_choice"]
+      sols    : {ชื่อวิธี: Solution} ผลของวิธี classical (classical/__init__.py) — Solution.choice คือคำตอบ
+      problem : PowerControlProblem (problem/__init__.py)
+      wanted  : cfg["validation"]["ns3_lte"]["methods"]
+
+    choice = ลิสต์ยาว n_sectors ค่าแต่ละตัวคือ "ดัชนีระดับกำลังส่ง" ของ sector นั้น (0..n_levels-1)
+             กำลังส่งจริง (W) = problem.levels_w[choice]   เช่น choice=[2,0,1] -> sector0 ระดับ 2, sector1 ระดับ 0 ...
+    """
     out = {}
     for m, s in sols.items():
         if s.choice is not None:
@@ -48,11 +58,31 @@ def candidates(res, sols, problem, wanted):
 
 
 def run_lte(cfg, net, problem, cands, run_dir):
+    """จำลอง LTE ใน ns-3 ด้วยกำลังส่งของแต่ละคำตอบ แล้วเทียบ SINR ที่วัดได้กับที่ทำนาย
+
+    เรียกจาก pipeline._run_validation (ขั้น 8)
+      cfg     : dict config จากไฟล์ YAML (configs/*.yaml) ที่ load แล้ว — ใช้ส่วน channel, problem, validation.ns3_lte
+      net     : Network (network/sites.py) สร้างโดย build_network(cfg); net.gain ถูกเติมโดย compute_channel
+                  net.gain (U, n) gain เชิงเส้น, net.n_sectors, net.meta["channel_model"]
+      problem : PowerControlProblem (problem/__init__.py) สร้างโดย build_problem(cfg, net)
+                  levels_w (L,) กำลังส่งแต่ละระดับ (W), serving (U,) sector ที่ให้บริการ UE u,
+                  n_ues, sinr(choice), feasible(choice)
+      cands   : {ชื่อวิธี: choice} จาก candidates() ด้านบน (ดูความหมายของ choice ที่นั่น)
+      run_dir : Path โฟลเดอร์ผลของการรันครั้งนี้ results/<ชื่อ>_<เวลา>/ สร้างโดย pipeline.make_run_dir
+                  ไฟล์ ns-3 จะอยู่ที่ run_dir/ns3/lte/cfg0, cfg1, ... และสรุปที่ run_dir/ns3_validation.csv
+
+    ตัวแปรภายใน
+      vc  = cfg["validation"]["ns3_lte"]     ch = cfg["channel"]     nz = cfg["channel"]["noise"]
+      d   = โฟลเดอร์ทำงานของ ns-3 สำหรับคำตอบหนึ่งชุด (run_dir/ns3/lte/cfgK)
+      done: {tuple(choice): (d, sinr, G_lte, p_w)} กันรัน ns-3 ซ้ำเมื่อหลายวิธีได้คำตอบเดียวกัน
+      p_w : กำลังส่ง (W) ของแต่ละ sector = problem.levels_w[choice]
+      G_lte: gain ที่ ns-3 LTE ใช้จริง (อ่านจาก d/gain_lte.csv)
+    """
     vc = (cfg.get("validation") or {}).get("ns3_lte") or {}
     ch = cfg["channel"]
     runner = get_runner(ch.get("ns3") or {})
     nz = ch.get("noise") or {}
-    n_rb = int(vc.get("n_rb") or n_rb_for(nz.get("bandwidth_hz", 10e6)))
+    n_rb = lte_n_rb(cfg)
     nf = float(nz.get("noise_figure_db", 9.0))
     args = dict(mode="lte", **channel_args(cfg), nRb=n_rb, noiseFigure=nf,
                 simTime=float(vc.get("sim_time_s", 0.4)), warmup=float(vc.get("warmup_s", 0.1)))
@@ -113,12 +143,19 @@ def run_lte(cfg, net, problem, cands, run_dir):
     return dict(settings=dict(channel=chan, n_rb=n_rb, noise_figure_db=nf, sim_time_s=args["simTime"], warmup_s=args["warmup"],
                               scenario=args["scenario"], condition=args["condition"], shadowing=args["shadowing"],
                               frequency_hz=args["frequency"], tolerance_db=tol,
-                              noise_bw_diff_db=float(10 * np.log10(float(nz.get("bandwidth_hz", 10e6)) / (n_rb * 180e3)))),
+                              noise_source=problem.meta.get("noise_source"),
+                              noise_diff_db=float(10 * np.log10(problem.noise_w / lte_noise_w))),   # optimizer - LTE
                 n_simulations=len(done), methods=methods)
 
 
 def gain_compare(cfg, net, problem, ref_choice, run_dir):
-    """เทียบ gain ที่ใช้แก้โจทย์ กับ gain จาก ns-3 (โหมด gain)"""
+    """เทียบ gain ที่ใช้แก้โจทย์ กับ gain จาก ns-3 (โหมด gain)
+
+    เรียกจาก pipeline._run_validation  (cfg, net, problem, run_dir ความหมายเดียวกับ run_lte)
+      ref_choice : คำตอบอ้างอิง (choice) จาก brute_force หรือ milp ที่ผ่าน SINR = ref.choice ใน pipeline
+                   None ถ้าไม่มีคำตอบอ้างอิง
+      G3  : gain (U, n) ที่ ns-3 คำนวณ    los : (U, n) 1 = ลิงก์ LOS
+    """
     G3, los = ns3_gain(cfg, net, Path(run_dir) / "ns3" / "gain_compare")
     diff = 10 * np.log10(G3) - 10 * np.log10(net.gain)
     U = np.arange(problem.n_ues)

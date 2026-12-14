@@ -56,6 +56,21 @@ def antenna_gain_db(phi_deg, theta_deg, tilt_deg, ant):
 
 @CHANNEL_MODELS.register("3gpp_analytic")
 def analytic_gain(net, ch, cfg, run_dir):
+    """gain จากสูตร 3GPP: G_ant - PL + shadowing  คืน gain เชิงเส้น (U, n)
+
+    เรียกผ่าน compute_channel เมื่อ cfg["channel"]["model"] = "3gpp_analytic"
+      net     : Network (ใช้ test_points, sectors, tp_height_m)
+      ch      : cfg["channel"] (pathloss, frequency_ghz, antenna, shadowing_db, min_distance_m, los)
+      cfg     : config ทั้งหมด (ใช้ cfg["experiment"]["seed"] สุ่ม shadowing)
+      run_dir : ไม่ได้ใช้ (รับไว้ให้รูปแบบเหมือนโมเดลอื่น)
+
+    ตัวแปรภายใน (shape (U, n) = จุดทดสอบ × sector)
+      pts : (U, 2) พิกัดจุดทดสอบ (m)    sx : (n, 2) พิกัด sector
+      h_bs, az, tilt : (n,) ความสูงเสา, ทิศ (azimuth), มุมก้มของแต่ละ sector    h_ut : ความสูงผู้ใช้
+      dx, dy  : ระยะแกน x/y จาก sector ไปจุด    d2d : ระยะแนวราบ (ไม่ต่ำกว่า min_distance_m)    d3d : ระยะ 3 มิติ
+      bearing : ทิศจาก sector ไปจุด (0° = เหนือ)  theta : มุมก้มจากเสาลงหาจุด
+      g_ant   : antenna gain (dBi)   pl : path loss (dB)   shadow : shadowing (dB) เท่ากันทุก sector ใน site เดียวกัน
+    """
     pts = net.test_points
     sx = net.sector_xy()
     h_bs = np.array([s.height_m for s in net.sectors])

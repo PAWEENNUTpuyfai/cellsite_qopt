@@ -6,7 +6,7 @@
 | unary   | L-1          | 1..10..0 (thermometer)   | ตรงทุกค่า: v_0 + Σ (v_{b+1}-v_b) x_b | A Σ x_{b+1}(1-x_b) |
 | binary  | ⌈log2 L⌉     | รหัส k < L                | ตรงเมื่อ v เป็นเชิงเส้นใน k ไม่เช่นนั้นประมาณด้วย least squares | ลงโทษรหัสเกิน |
 
-unary เทียบเท่า domain-wall encoding (Chancellor 2019)
+unary เทียบเท่า domain-wall encoding (Chancellor 2019) — เรียกด้วยชื่อ domain_wall ก็ได้ (คลาส DomainWall)
 คิวบิตของ sector i อยู่ติดกันที่ [i*w, (i+1)*w)  บิต b ภายใน sector: x[i*w + b]
 """
 import math
@@ -125,6 +125,13 @@ class Unary(Encoding):
         mono = np.all(Xs[:, :-1] >= Xs[:, 1:], axis=1) if self.w > 1 else np.ones(len(Xs), bool)
         k = Xs.sum(1)
         return np.where(mono & (k < self.L), k, -1)
+
+
+@ENCODINGS.register("domain_wall")
+class DomainWall(Unary):
+    """domain-wall encoding (Chancellor 2019): L-1 คิวบิตต่อ sector  ระดับ k = ตำแหน่งของ "กำแพง" 1→0
+    ทางคณิตศาสตร์เหมือน unary ทุกอย่าง (สถานะ 1..10..0, penalty A·x_{b+1}(1-x_b)) แยกชื่อไว้ให้ผลอ่านตรงกับงานวิจัย"""
+    name = "domain_wall"
 
 
 @ENCODINGS.register("binary")

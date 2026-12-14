@@ -5,6 +5,12 @@
  *                 (3GPP TR 38.901 UMa / UMi / RMa + channel condition LOS/NLOS + shadowing)
  *                 -> gain.csv  ใช้แทนสูตร 3GPP ใน Python (channel.model = ns3_run)
  *
+ *                 + noise.csv (noise ของ UE แบบ LTE ดู --mode=noise) ใช้เป็น N ในเงื่อนไข SINR ของ optimizer
+ *
+ *   --mode=noise: เขียนเฉพาะ noise.csv — noise power ที่ UE ของโมดูล lte ใช้จริง
+ *                 (LteSpectrumValueHelper::CreateNoisePowerSpectralDensity ตัวเดียวกับ LteUePhy, รวมทุก RB)
+ *                 ใช้เมื่อ channel.model ไม่ใช่ ns3_run แต่ตั้ง channel.noise.source = ns3
+ *
  *   --mode=lte  : จำลองระบบ LTE downlink เต็มรูป (โมดูล lte ของ ns-3: PHY, RRC, scheduler)
  *                 ตั้งกำลังส่งของแต่ละ sector ตาม powers.csv (ผลจาก optimizer) และผูก UE กับ serving sector
  *                 แล้ววัด SINR ที่ UE รายงานจริง -> sinr.csv (+ gain_lte.csv = gain ที่ช่องสัญญาณ LTE ใช้)
@@ -33,6 +39,7 @@
  *   gain_in.csv: ue_id,sector_id,gain_db                   (ไม่บังคับ, --mode=lte --gainIn=...)
  * ไฟล์เอาต์พุต
  *   gain.csv / gain_lte.csv : ue_id,sector_id,gain_db,los   (gain_db = antenna gain - path loss [+ shadowing])
+ *   noise.csv               : noise_w,noise_dbm,n_rb,noise_figure_db,earfcn,bandwidth_hz
  *   sinr.csv                : ue_id,serving_sector,cell_id,n_samples,sinr_db,sinr_db_min,sinr_db_max,rsrp_dbm
  */
 #include "ns3/antenna-module.h"
@@ -41,6 +48,7 @@
 #include "ns3/mobility-module.h"
 #include "ns3/network-module.h"
 #include "ns3/propagation-module.h"
+#include "ns3/spectrum-module.h"
 
 #include <algorithm>
 #include <cmath>
@@ -228,7 +236,7 @@ struct Params
     double slaVDb = 20.0;
     bool useVertical = false;
     uint32_t seed = 1;
-    // เฉพาะ lte
+    // lte และ noise
     uint16_t nRb = 50;
     double noiseFigureDb = 9.0;
     double simTime = 0.4;   // s
@@ -318,6 +326,28 @@ IsLos(Ptr<ChannelConditionModel> cond, Ptr<MobilityModel> a, Ptr<MobilityModel> 
 }
 
 // =====================================================================================
+// noise ของ UE แบบ LTE (โหมด noise และเขียนพ่วงกับโหมด gain)
+//   LteUePhy สร้าง noise PSD ด้วย CreateNoisePowerSpectralDensity(dlEarfcn, dlBandwidth, noiseFigure)
+//   ที่นี่เรียกฟังก์ชันเดียวกัน แล้วรวม (Integral) ทุก RB -> noise power (W) ที่ใช้ในตัวหารของ SINR
+// =====================================================================================
+static const uint32_t kDlEarfcn = 100; // DlEarfcn ค่าตั้งต้นของ LteEnbNetDevice (โหมด lte ไม่ได้เปลี่ยน)
+
+static void
+WriteNoise(const Params& p, const std::string& path)
+{
+    Ptr<SpectrumValue> psd =
+        LteSpectrumValueHelper::CreateNoisePowerSpectralDensity(kDlEarfcn, p.nRb, p.noiseFigureDb);
+    double noiseW = Integral(*psd);
+    std::ofstream o(path);
+    o << "noise_w,noise_dbm,n_rb,noise_figure_db,earfcn,bandwidth_hz\n" << std::setprecision(12);
+    o << noiseW << "," << 10.0 * std::log10(noiseW) + 30.0 << "," << p.nRb << "," << p.noiseFigureDb << ","
+      << kDlEarfcn << "," << p.nRb * 180e3 << "\n";
+    o.close();
+    std::cout << "[cellsite-ns3] noise: " << path << " (" << 10.0 * std::log10(noiseW) + 30.0 << " dBm, "
+              << p.nRb << " RB, NF " << p.noiseFigureDb << " dB)" << std::endl;
+}
+
+// =====================================================================================
 // โหมด gain
 // =====================================================================================
 static int
@@ -380,6 +410,7 @@ RunGain(const Params& p)
     o.close();
     std::cout << "[cellsite-ns3] gain: " << out << " (" << ues.size() << " UE x " << sectors.size()
               << " sector, " << p.scenario << "/" << p.condition << ")" << std::endl;
+    WriteNoise(p, "noise.csv");
     Simulator::Destroy();
     return 0;
 }
@@ -640,7 +671,7 @@ main(int argc, char* argv[])
     Params p;
     std::string mode = "gain";
     CommandLine cmd(__FILE__);
-    cmd.AddValue("mode", "gain | lte", mode);
+    cmd.AddValue("mode", "gain | lte | noise", mode);
     cmd.AddValue("sites", "sites.csv", p.sitesPath);
     cmd.AddValue("ues", "ues.csv", p.uesPath);
     cmd.AddValue("powers", "powers.csv (mode=lte)", p.powersPath);
@@ -672,5 +703,10 @@ main(int argc, char* argv[])
     {
         return RunLte(p);
     }
-    NS_FATAL_ERROR("--mode ไม่รู้จัก: " << mode << " (gain | lte)");
+    if (mode == "noise")
+    {
+        WriteNoise(p, p.outPath.empty() ? "noise.csv" : p.outPath);
+        return 0;
+    }
+    NS_FATAL_ERROR("--mode ไม่รู้จัก: " << mode << " (gain | lte | noise)");
 }

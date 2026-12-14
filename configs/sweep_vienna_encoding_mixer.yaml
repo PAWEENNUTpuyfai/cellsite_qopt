@@ -1,0 +1,45 @@
+# เปรียบเทียบ encoding × mixer 4 คู่ บนข้อมูลจริง Vienna (เสาจริง + จุดวัดจริงของโทรศัพท์)
+#
+#   #  encoding     mixer  คิวบิต/sector  คิวบิตรวม (6 sector)
+#   1  one_hot      X      3              18
+#   2  one_hot      XY     3              18
+#   3  domain_wall  X      2              12
+#   4  binary       X      2              12
+#
+# ขนาด: 4 สถานีใกล้ center, 6 sector — ใช้ขนาดเดียวกันทุกคู่ให้เทียบกันได้
+#        (one_hot 18 คิวบิตเป็นตัวกำหนดเวลา: ทั้ง sweep ใช้เวลาไม่เกิน ~40 นาที บนเครื่อง CPU 12 core)
+#
+# รัน:  python sweep.py -c configs/sweep_vienna_encoding_mixer.yaml
+# ผล :  results/sweep_vienna_encoding_mixer_sweep_<เวลา>/sweep_summary.csv
+#
+# ปรับขนาด: แก้ network.file.select.max_sites / max_sectors ใน variants.input.vienna
+#   (one_hot: ทุก +1 sector = +3 คิวบิต ≈ เวลา ×8 ; อย่าเกิน 7 sector ถ้าต้องการให้จบใน 40 นาที)
+experiment:
+  name: sweep_vienna_encoding_mixer
+
+quantum:
+  ansatz:
+    name: qaoa
+    reps: [1, 2, 3]
+
+sweep:
+  variants:
+    input:
+      vienna:
+        config: configs/examples/vienna_measured.yaml     # เสา + จุดทดสอบ + channel + sinr_target ของ Vienna
+        experiment.name: sweep_vienna_encoding_mixer
+        network.file.select.max_sites: 4
+        network.file.select.max_sectors: 6
+        # sector ที่ให้บริการตามข้อมูลวัด (owner) ไม่ใช่ sector ที่แรงสุดตามแบบจำลอง -> ไม่มีคำตอบที่ผ่าน SINR
+        network.test_points.serving: strongest
+        # ทดสอบแล้ว (6 sector): ≤ 8 dB ง่ายเกิน (ทุก sector ระดับต่ำสุด = optimum, greedy ก็ได้)
+        #   10 / 14 dB ground state ของ QUBO ไม่ตรงคำตอบจริง ; 12 dB ตึงพอ + ground state ตรงทุก encoding
+        problem.sinr_target_db: 12.0
+    combo:
+      1_onehot_x:      {encoding.name: one_hot,     quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+      2_onehot_xy:     {encoding.name: one_hot,     quantum.ansatz.qaoa.mixer: xy_ring, quantum.ansatz.qaoa.init: auto}
+      3_domainwall_x:  {encoding.name: domain_wall, quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+      4_binary_x:      {encoding.name: binary,      quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
+  seeds: [7]
+  save_plots: false
+  verbose: true

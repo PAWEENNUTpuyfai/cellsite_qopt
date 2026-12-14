@@ -26,7 +26,7 @@ def small_problem(*overrides):
     return cfg, build_problem(cfg, net)
 
 
-@pytest.mark.parametrize("name", ["one_hot", "unary", "binary"])
+@pytest.mark.parametrize("name", ["one_hot", "unary", "domain_wall", "binary"])
 @pytest.mark.parametrize("L", [2, 3, 4, 5])
 def test_encode_decode_roundtrip(name, L):
     enc = ENCODINGS[name](3, L)
@@ -34,7 +34,7 @@ def test_encode_decode_roundtrip(name, L):
         assert list(enc.decode(enc.encode(ch))) == list(ch)
 
 
-@pytest.mark.parametrize("name", ["one_hot", "unary", "binary"])
+@pytest.mark.parametrize("name", ["one_hot", "unary", "domain_wall", "binary"])
 def test_validity_penalty_zero_only_on_valid(name):
     from qcellopt.qubo import QUBO
     L = 3
@@ -48,7 +48,7 @@ def test_validity_penalty_zero_only_on_valid(name):
     assert np.allclose(v[valid], 0) and np.all(v[~valid] > 0)
 
 
-@pytest.mark.parametrize("name", ["one_hot", "unary"])
+@pytest.mark.parametrize("name", ["one_hot", "unary", "domain_wall"])
 def test_value_affine_exact(name):
     enc = ENCODINGS[name](2, 4)
     vals = np.array([1.0, 5.0, 2.0, 9.0])
@@ -127,6 +127,18 @@ def test_channel_fallback_when_ns3_missing(tmp_path):
     net = build_network(cfg)
     compute_channel(cfg, net, tmp_path)
     assert net.meta["channel_model"] == "3gpp_analytic" and "channel_fallback" in net.meta
+    assert net.meta["noise_source"] == "python"
+
+
+def test_noise_source_python_and_ns3_fallback(tmp_path):
+    _, pr = small_problem("channel.noise.source=python")
+    assert pr.meta["noise_source"] == "python"
+    assert np.isclose(10 * np.log10(pr.noise_w * 1000), -174 + 70 + 9.0)
+    cfg = load_config(None, ["channel.model=3gpp_analytic", "channel.noise.source=ns3", "channel.fallback=3gpp_analytic",
+                             "channel.ns3.launcher=native", "channel.ns3.ns3_root=" + str(tmp_path / "no-ns3")])
+    net = build_network(cfg)
+    compute_channel(cfg, net, tmp_path)
+    assert net.meta["noise_source"] == "python" and "noise_fallback" in net.meta
 
 
 # ---------------------------------------------------------------- ns-3 จริง (ข้ามถ้าเครื่องไม่มี ns-3)
@@ -164,6 +176,10 @@ def test_ns3_lte_sinr_matches_formula(tmp_path):
     out = run_lte(cfg, net, pr, {"max_power": [pr.n_levels - 1] * pr.n_sectors}, tmp_path)
     v = out["methods"]["max_power"]
     assert v["n_ue_no_report"] == 0 and v["phy_check_max_abs_db"] < 1e-3
+    # noise มาจาก ns-3 (50 RB × 180 kHz) -> SINR ที่ optimizer ทำนายตรงกับที่ ns-3 LTE วัดได้
+    assert pr.meta["noise_source"] == "ns3"
+    assert np.isclose(10 * np.log10(pr.noise_w * 1000), -174 + 10 * np.log10(9e6) + 9.0, atol=1e-6)
+    assert abs(v["error_db_mean"]) < 1e-3 and v["error_db_max_abs"] < 1e-3
 
 
 def _latlon_files(tmp_path):
