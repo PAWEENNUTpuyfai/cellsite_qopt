@@ -1,0 +1,21 @@
+# ค่าตั้งต้นของขั้น 2 (split/stage2_ibm.py ใช้ให้อัตโนมัติ) — แก้ได้เฉพาะ quantum.* และ experiment.*
+# ส่งงานจริงด้วย --submit (= quantum.backends.ibm.dry_run=false) ; ตั้งค่าบัญชี: python scripts/ibm_quantum.py save
+quantum:
+  # ansatz.reps ใช้ตามขั้น 1 (มีพารามิเตอร์ที่ train แล้ว) — จำกัดเฉพาะ p=1 บนเครื่องจริง: --set quantum.ansatz.reps=[1]
+  train:
+    backend: numpy              # ใช้เฉพาะเมื่อขั้น 1 ไม่ได้ train (--quantum off) หรือ encoding/ansatz ต่างกัน
+  sample:
+    backend: ibm
+    shots: 4096
+    fallback: null              # เชื่อมต่อไม่ได้ให้หยุด ไม่สลับไปเครื่องจำลองเงียบ ๆ
+  backends:
+    ibm:
+      backend_name: null        # null = คิวว่างสุด หรือระบุ เช่น ibm_torino
+      mode: job                 # Open plan: job หรือ batch
+      dynamical_decoupling: true
+      twirling: false
+      max_2q: 1500
+      reuse_jobs: true          # รันซ้ำดึงผล job เดิม (ไม่ส่งซ้ำ)
+      dry_run: true             # ปลอดภัยไว้ก่อน — ใส่ --submit เมื่อพร้อมส่งจริง
+  resources:
+    target: ibm                 # นับเกตตาม topology ของเครื่องที่เชื่อมต่อ

@@ -1,0 +1,23 @@
+# ซ้อนต่อจาก config ของโจทย์เมื่อรันขั้น 1 บน HPC (Linux, ไม่มี WSL, ไม่ติดต่อ IBM)
+#   python split/stage1_hpc.py -c configs/default.yaml -c split/configs/hpc.yaml
+experiment:
+  output_dir: results           # หรือ path บน scratch ของ HPC เช่น /scratch/<user>/cellsite_results
+
+channel:
+  fallback: null                # บน HPC ต้องได้ gain จาก ns-3 จริง — ถ้า ns-3 ใช้ไม่ได้ให้หยุด ไม่สลับไปสูตร analytic เงียบ ๆ
+  noise:
+    source: ns3
+  ns3:
+    ns3_root: auto              # หรือ path ที่ build ns-3 ไว้ เช่น /home/<user>/ns-3-dev (ตั้งผ่าน --set ก็ได้)
+    launcher: native            # HPC เป็น Linux: เรียก ./ns3 ตรง ๆ ไม่ผ่าน WSL
+    auto_install: true          # build cellsite-ns3 ครั้งแรก (ควร build ก่อนส่ง array job หลายงานพร้อมกัน)
+    timeout_s: 3600
+
+quantum:
+  train:
+    backend: numpy              # train γ, β บน HPC (ส่วนที่กินเวลา) — ห้ามเป็น ibm ในขั้นนี้
+  sample:
+    backend: numpy              # ผลจากเครื่องจำลองไว้เทียบกับเครื่องจริง
+    fallback: numpy
+  resources:
+    target: basis               # HPC ไม่เชื่อมต่อ IBM ; นับเกตบนเครื่องจริงทำในขั้น 2

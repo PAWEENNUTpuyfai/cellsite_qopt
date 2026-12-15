@@ -52,6 +52,8 @@ python sweep.py -c configs/sweep_encodings.yaml          # เทียบ encod
 python sweep.py -c configs/sweep_penalty.yaml            # จูน penalty
 ```
 
+รันแยกขั้น (ns-3 + classical บน HPC → sample บนเครื่อง IBM จริง → รวมผล) ดู [`split/README.md`](split/README.md)
+
 ถ้ายังไม่ได้ติดตั้ง Qiskit โปรแกรมยังรันได้ (ใช้ numpy จำลอง QAOA) และจะบันทึกว่าข้ามขั้นไหนไว้ใน `results.json → skipped`
 
 ## โครงสร้างไฟล์
