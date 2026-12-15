@@ -15,6 +15,9 @@
           qaoa_x: {quantum.ansatz.name: qaoa, quantum.ansatz.qaoa.mixer: x}
           hea: {quantum.ansatz.name: hea}
       seeds: [1, 2, 3]              # (ไม่บังคับ) ทำซ้ำหลาย seed = หลายเครือข่ายสุ่ม
+      classical_once: true          # (ค่าตั้งต้น true) network/channel/classical ระดับโจทย์จริง (brute_force, milp,
+                                    # max_power, greedy) รันครั้งเดียวต่อ network+seed แล้วใช้ซ้ำในคอมโบ encoding/mixer อื่น
+                                    # ตาราง sweep_summary มีแถว classical เหล่านี้ครั้งเดียว ; sa_qubo/quantum รันทุกคอมโบ
 ผลรวม: results/<name>_sweep_<เวลา>/sweep_summary.csv
 """
 import argparse
@@ -28,6 +31,7 @@ import pandas as pd
 import yaml
 
 from qcellopt.config import deep_update, load_config, resolve_path, set_dotted
+from qcellopt.classical import BASELINES
 from qcellopt.experiments import safe_run, summary_table
 
 def apply_variant(cfg, overrides):
@@ -59,6 +63,7 @@ if __name__ == "__main__":
     rows = []
     combos = list(itertools.product(*grid.values())) or [()]
     runs = list(itertools.product(seeds, vcombos, combos))
+    shared = {} if sw.get("classical_once", True) else None
     for n_run, (seed, vcombo, combo) in enumerate(runs):
         cfg = copy.deepcopy(base)
         for _, ov in vcombo:
@@ -69,7 +74,7 @@ if __name__ == "__main__":
             set_dotted(cfg, k, v)
         tag = {**{g: name for g, (name, _) in zip(vkeys, vcombo)}, **dict(zip(grid, combo)), "seed": seed}
         print(f"\n=== [{n_run + 1}/{len(runs)}] {tag}")
-        res = safe_run(cfg, root / f"run{n_run:03d}", verbose=sw.get("verbose", False))
+        res = safe_run(cfg, root / f"run{n_run:03d}", verbose=sw.get("verbose", False), shared=shared)
         if "error" in res:
             print("   ข้าม:", res["error"])
             rows.append({**tag, "error": res["error"]})
@@ -77,7 +82,12 @@ if __name__ == "__main__":
         if res.get("skipped", {}).get("quantum"):
             print("   ข้ามส่วนควอนตัม:", res["skipped"]["quantum"])
         q = res.get("qubo", {})
+        reused = res.get("reused_from")
+        if reused:
+            print("   ใช้ network/channel/classical ซ้ำจาก", reused)
         for _, r in summary_table(res).iterrows():
+            if reused and r["kind"] == "classical" and not BASELINES.get_or_raise(r["method"]).needs_qubo:
+                continue   # แถวนี้มีแล้วจากการรันแรก (ค่าเท่ากันทุกตัว)
             rows.append({**tag, **r.to_dict(), "encoding": cfg["encoding"].get("name"),
                          "mixer": (cfg["quantum"]["ansatz"].get("qaoa") or {}).get("mixer"),
                          "qubits_per_sector": q.get("qubits_per_sector"), "qubo_qubits": q.get("n_qubits"),

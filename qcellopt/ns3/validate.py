@@ -57,7 +57,7 @@ def candidates(res, sols, problem, wanted):
     return out
 
 
-def run_lte(cfg, net, problem, cands, run_dir):
+def run_lte(cfg, net, problem, cands, run_dir, done=None):
     """จำลอง LTE ใน ns-3 ด้วยกำลังส่งของแต่ละคำตอบ แล้วเทียบ SINR ที่วัดได้กับที่ทำนาย
 
     เรียกจาก pipeline._run_validation (ขั้น 8)
@@ -68,6 +68,7 @@ def run_lte(cfg, net, problem, cands, run_dir):
                   levels_w (L,) กำลังส่งแต่ละระดับ (W), serving (U,) sector ที่ให้บริการ UE u,
                   n_ues, sinr(choice), feasible(choice)
       cands   : {ชื่อวิธี: choice} จาก candidates() ด้านบน (ดูความหมายของ choice ที่นั่น)
+      done    : (ไม่บังคับ) dict cache {tuple(choice): ...} ที่แชร์ข้ามหลายการรัน (sweep) — คำตอบที่เคยจำลองแล้วไม่รันซ้ำ
       run_dir : Path โฟลเดอร์ผลของการรันครั้งนี้ results/<ชื่อ>_<เวลา>/ สร้างโดย pipeline.make_run_dir
                   ไฟล์ ns-3 จะอยู่ที่ run_dir/ns3/lte/cfg0, cfg1, ... และสรุปที่ run_dir/ns3_validation.csv
 
@@ -98,11 +99,13 @@ def run_lte(cfg, net, problem, cands, run_dir):
     if chan == "gain_matrix":
         args["gainIn"] = "gain_in.csv"
 
-    done, methods, rows = {}, {}, []
+    done = {} if done is None else done
+    methods, rows, n_new = {}, [], 0
     for name, choice in cands.items():
         key = tuple(choice)
         if key not in done:                       # คำตอบเดียวกันรันครั้งเดียว
-            d = base / f"cfg{len(done)}"
+            d = base / f"cfg{n_new}"
+            n_new += 1
             export_scenario(net, d)
             p_w = problem.levels_w[np.array(choice)]
             p_dbm = np.where(p_w > 0, 10 * np.log10(np.maximum(p_w, 1e-30)) + 30, OFF_DBM)
@@ -145,7 +148,7 @@ def run_lte(cfg, net, problem, cands, run_dir):
                               frequency_hz=args["frequency"], tolerance_db=tol,
                               noise_source=problem.meta.get("noise_source"),
                               noise_diff_db=float(10 * np.log10(problem.noise_w / lte_noise_w))),   # optimizer - LTE
-                n_simulations=len(done), methods=methods)
+                n_simulations=n_new, methods=methods)
 
 
 def gain_compare(cfg, net, problem, ref_choice, run_dir):

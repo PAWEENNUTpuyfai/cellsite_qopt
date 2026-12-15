@@ -10,6 +10,7 @@
 8 validate  : ตรวจคำตอบด้วย ns-3 — จำลอง LTE ด้วยกำลังส่งที่ได้ แล้ววัด SINR จริง (+ เทียบ gain กับ ns-3)
 9 บันทึกผล  : results/<name>_<เวลา>/  (report.xlsx + report.md = สรุปทุกค่าของการรันนี้ ดู report.py)
 """
+import copy
 import datetime as dt
 import json
 import traceback
@@ -80,7 +81,17 @@ def _measured_vs_model(net, problem, run_dir):
     return out
 
 
-def run_experiment(cfg, out_dir=None, verbose=True):
+SHARE_SECTIONS = ("network", "channel", "problem", "classical", "validation")
+
+
+def _share_key(cfg):
+    """คีย์ของส่วนที่ไม่ขึ้นกับ encoding / quantum: ถ้าคีย์เท่ากัน ขั้น 1-4 และผล ns-3 LTE ของคำตอบเดิมใช้ซ้ำได้"""
+    d = {k: cfg.get(k) for k in SHARE_SECTIONS}
+    d["seed"] = cfg["experiment"]["seed"]
+    return json.dumps(d, sort_keys=True, default=str)
+
+
+def run_experiment(cfg, out_dir=None, verbose=True, shared=None):
     """รันการทดลองหนึ่งครั้งตามขั้น 1-9 (ดูหัวไฟล์) แล้วคืน res
 
     เรียกจาก run.py, sweep.py (ผ่าน safe_run), tests/test_core.py
@@ -104,6 +115,10 @@ def run_experiment(cfg, out_dir=None, verbose=True):
       ecfg    : cfg["encoding"]
       qubo    : QUBO (qubo.py)   enc : Encoding (encoding/encodings.py) แปลง choice <-> bit   qinfo : ข้อมูลของ QUBO
       qcfg    : cfg["quantum"]
+      shared  : dict ที่ผู้เรียกเก็บไว้ข้ามหลายการรัน (sweep.py เมื่อ sweep.classical_once = true) หรือ None
+                การรันที่ network/channel/problem/classical/validation/seed เหมือนกัน (_share_key) จะใช้ซ้ำ
+                net, problem, ผล classical ระดับโจทย์จริง (ขั้น 4) และผล ns-3 LTE ของคำตอบที่เคยจำลองแล้ว
+                -> res["reused_from"] = โฟลเดอร์ของการรันแรก ; sa_qubo / quantum (ขึ้นกับ encoding) รันใหม่เสมอ
     """
     run_dir = make_run_dir(cfg, out_dir)
     timer = Timer()
@@ -112,13 +127,22 @@ def run_experiment(cfg, out_dir=None, verbose=True):
     rng = np.random.default_rng(seed)
     dump_config(cfg, run_dir / "config_resolved.yaml")
 
+    cache = None if shared is None else shared.setdefault(_share_key(cfg), {})
+    reuse = bool(cache) and "net" in cache
+    if reuse:
+        res["reused_from"] = cache["run_dir"]
+        _log(verbose, f"[reuse] network/channel/classical จาก {cache['run_dir']}")
+
     # 1-3 ---------------------------------------------------------------
-    with timer("1.network"):
-        net = build_network(cfg)
-    with timer("2.channel"):
-        compute_channel(cfg, net, run_dir)
-    with timer("3.problem"):
-        problem = build_problem(cfg, net)
+    if reuse:
+        net, problem = cache["net"], cache["problem"]
+    else:
+        with timer("1.network"):
+            net = build_network(cfg)
+        with timer("2.channel"):
+            compute_channel(cfg, net, run_dir)
+        with timer("3.problem"):
+            problem = build_problem(cfg, net)
     res["channel"] = dict(model=net.meta.get("channel_model", cfg["channel"]["model"]),
                           ns3_los_fraction=net.meta.get("ns3_los_fraction"))
     if net.meta.get("channel_fallback"):
@@ -153,10 +177,16 @@ def run_experiment(cfg, out_dir=None, verbose=True):
     for m in methods:
         if BASELINES.get_or_raise(m).needs_qubo:
             continue
+        if reuse and m in cache["sols"]:
+            sols[m] = copy.deepcopy(cache["sols"][m])
+            continue
         with timer(f"4.classical.{m}"):
             sols[m] = run_baseline(m, problem, ccfg, ctx)
         _log(verbose, f"[classical] {m:12s} cost={sols[m].cost} feasible={sols[m].feasible} "
                       f"t={sols[m].time_s:.3f}s {sols[m].info.get('skipped', '')}")
+    if cache is not None and not reuse:
+        cache.update(net=net, problem=problem, run_dir=str(run_dir), lte={},
+                     sols={m: copy.deepcopy(s) for m, s in sols.items()})
     ref = next((sols[m] for m in ("brute_force", "milp") if m in sols and sols[m].feasible), None)
     ref_cost = ref.cost if ref else None
     ctx["reference_cost"] = ref_cost
@@ -209,7 +239,7 @@ def run_experiment(cfg, out_dir=None, verbose=True):
             _log(verbose, f"[quantum] ข้าม: {e}")
 
     # 8 ตรวจด้วย ns-3 -----------------------------------------------------
-    _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose)
+    _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose, cache)
 
     # 9 บันทึก -------------------------------------------------------------
     res["timing_s"] = timer.records
@@ -347,13 +377,14 @@ def _quantum_loop(reps_list, acfg, tcfg, scfg, rcfg, qubo, enc, problem, ref_cos
                       f"  depth={r.get('depth')} 2q={r.get('n_2q')}")
 
 
-def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):
+def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose, cache=None):
     """ขั้น 8: ตรวจคำตอบด้วย ns-3 (ns3/validate.py) ทุกตัวแปรรับมาจาก run_experiment
 
       vcfg = cfg["validation"]   gc = vcfg["ns3_gain_compare"]   lc = vcfg["ns3_lte"]
       ns3_errors : ข้อผิดพลาดที่ถือว่า "ข้าม" (เช่น ไม่มี ns-3 ในเครื่อง) แทนที่จะทำให้ทั้งการทดลองล้ม
       cands      : {ชื่อวิธี: choice} คำตอบที่จะจำลองใน LTE (validate.candidates)
       out        : ผลจาก gain_compare / run_lte -> res["validation"][...]
+      cache      : (จาก run_experiment) ใช้ผล gain_compare และการจำลอง LTE ของคำตอบเดิมซ้ำ
     """
     vcfg = cfg.get("validation") or {}
     res["validation"] = {}
@@ -362,8 +393,13 @@ def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):
     if gc.get("enabled", False) and not str(res["channel"]["model"]).startswith("ns3"):
         try:
             from ..ns3.validate import gain_compare
-            with timer("8.validation.ns3_gain_compare"):
-                out = gain_compare(cfg, net, problem, ref.choice if ref else None, run_dir)
+            if cache is not None and "gain_compare" in cache:
+                out = cache["gain_compare"]
+            else:
+                with timer("8.validation.ns3_gain_compare"):
+                    out = gain_compare(cfg, net, problem, ref.choice if ref else None, run_dir)
+                if cache is not None:
+                    cache["gain_compare"] = out
             res["validation"]["ns3_gain_compare"] = out
             _log(verbose, f"[ns-3 gain] ต่างจาก {res['channel']['model']}: เฉลี่ย {out['mean_db']:+.2f} dB, "
                           f"สูงสุด {out['max_abs_db']:.2f} dB; คำตอบอ้างอิงผ่าน SINR ด้วย gain ของ ns-3? "
@@ -377,7 +413,8 @@ def _run_validation(cfg, net, problem, sols, ref, res, run_dir, timer, verbose):
             from ..ns3.validate import candidates, run_lte
             cands = candidates(res, sols, problem, lc.get("methods", "all"))
             with timer("8.validation.ns3_lte"):
-                out = run_lte(cfg, net, problem, cands, run_dir)
+                out = run_lte(cfg, net, problem, cands, run_dir,
+                              done=None if cache is None else cache.setdefault("lte", {}))
             res["validation"]["ns3_lte"] = out
             for m, v in out["methods"].items():
                 _log(verbose, f"[ns-3 LTE] {m:12s} min SINR: ทำนาย {v['predicted_min_sinr_db']:6.2f} dB, "
@@ -420,9 +457,9 @@ def summary_table(res):
     return pd.DataFrame(rows)
 
 
-def safe_run(cfg, out_dir=None, verbose=True):
+def safe_run(cfg, out_dir=None, verbose=True, shared=None):
     """run_experiment ที่ไม่โยน exception (ใช้ใน sweep.py ให้รันชุดถัดไปต่อได้) คืน dict error + traceback ถ้าล้ม"""
     try:
-        return run_experiment(cfg, out_dir, verbose)
+        return run_experiment(cfg, out_dir, verbose, shared)
     except Exception as e:
         return dict(error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())

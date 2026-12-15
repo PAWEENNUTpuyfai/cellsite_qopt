@@ -296,3 +296,17 @@ def test_load_dotenv(tmp_path, monkeypatch):
     assert set(load_dotenv(tmp_path / ".env")) == {"QCO_TEST_A", "QCO_TEST_B"}
     import os
     assert os.environ["QCO_TEST_A"] == "x=1" and os.environ["QCO_TEST_B"] == "2"
+
+
+def test_sweep_shared_reuses_classical(tmp_path):
+    from qcellopt.experiments import run_experiment
+    ov = ["channel.model=3gpp_analytic", "quantum.enabled=false", "experiment.save_plots=false",
+          "validation.ns3_lte.enabled=false", "validation.ns3_gain_compare.enabled=false"]
+    shared = {}
+    a = run_experiment(load_config(None, ov + ["encoding.name=one_hot"]), tmp_path / "a", verbose=False, shared=shared)
+    b = run_experiment(load_config(None, ov + ["encoding.name=binary"]), tmp_path / "b", verbose=False, shared=shared)
+    c = run_experiment(load_config(None, ov + ["encoding.name=binary", "experiment.seed=99"]), tmp_path / "c",
+                       verbose=False, shared=shared)
+    assert "reused_from" not in a and b["reused_from"] == str(tmp_path / "a") and "reused_from" not in c
+    assert not any(k.startswith(("1.", "2.", "4.")) for k in b["timing_s"])
+    assert b["reference"] == a["reference"] and b["qubo"]["n_qubits"] != a["qubo"]["n_qubits"]

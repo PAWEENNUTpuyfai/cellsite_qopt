@@ -42,4 +42,5 @@ sweep:
       4_binary_x:      {encoding.name: binary,      quantum.ansatz.qaoa.mixer: x,       quantum.ansatz.qaoa.init: auto}
   seeds: [7]
   save_plots: false
+  classical_once: true          # brute_force/milp/max_power/greedy + network/channel รันครั้งเดียว ใช้ซ้ำทุกคอมโบ (false = รันใหม่ทุกคอมโบ)
   verbose: true
