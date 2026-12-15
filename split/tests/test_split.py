@@ -37,6 +37,22 @@ def test_split_roundtrip(tmp_path):
     assert (tmp_path / "final" / "summary.csv").is_file()
 
 
+def test_stage0_then_stage1(tmp_path):
+    from common import apply_stage1_overrides
+    from stage0_ns3 import run_stage0
+    cfg = load_cfg([], NO_NS3)
+    net0 = run_stage0(cfg, tmp_path)
+    s0 = load_bundle(tmp_path / "stage0_ns3" / "ns3_bundle.pkl")
+    cfg1 = apply_stage1_overrides(s0["cfg"], [str(SPLIT / "configs" / "hpc.yaml")],
+                                  ["quantum.train.maxiter=10", "experiment.name=t0"])
+    res1, b = run_stage1(cfg1, tmp_path, quantum="off", validate=False, stage0=s0)
+    assert (b["net"].gain == net0.gain).all() and res1["reference"]["cost"] is not None
+    import pytest
+    for bad in ("channel.model=ns3_run", "network.random.n_sites=3", "experiment.seed=1"):
+        with pytest.raises(SystemExit):
+            apply_stage1_overrides(s0["cfg"], [], [bad])
+
+
 def test_stage2_rejects_problem_changes(tmp_path):
     import pytest
     from common import apply_stage2_overrides

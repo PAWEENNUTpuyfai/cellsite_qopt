@@ -1,17 +1,21 @@
-# ซ้อนต่อจาก config ของโจทย์เมื่อรันขั้น 1 บน HPC (Linux, ไม่มี WSL, ไม่ติดต่อ IBM)
-#   python split/stage1_hpc.py -c configs/default.yaml -c split/configs/hpc.yaml
+# ซ้อนต่อจาก config ของโจทย์ (หรือจากขั้น 0) เมื่อรันขั้น 1 บน HPC — ตั้งค่าเฉพาะส่วนคำนวณ (ไม่มี network/channel)
+#   python split/stage1_hpc.py --from-stage0 <job dir> -c split/configs/hpc.yaml           # ns-3 รันในขั้น 0 แล้ว
+#   python split/stage1_hpc.py -c <โจทย์>.yaml -c split/configs/hpc_ns3.yaml -c split/configs/hpc.yaml   # HPC มี ns-3
+#
+# โจทย์ใหญ่: ขนาด search space = L^n (L ระดับ, n sector) ; one_hot ใช้ n×L คิวบิต
+#   brute_force  ข้ามเองเมื่อ L^n > max_states -> คำตอบอ้างอิงมาจาก milp
+#   numpy/statevector train ได้ถึงราว 30-32 คิวบิต (หน่วยความจำ 16 B × 2^n: 30 คิวบิต ≈ 16 GB, 32 ≈ 64 GB)
+#   เกินนั้น: --quantum off (ทำเฉพาะ classical + QUBO + SA) หรือลดคิวบิตด้วย encoding: binary / domain_wall
 experiment:
   output_dir: results           # หรือ path บน scratch ของ HPC เช่น /scratch/<user>/cellsite_results
 
-channel:
-  fallback: null                # บน HPC ต้องได้ gain จาก ns-3 จริง — ถ้า ns-3 ใช้ไม่ได้ให้หยุด ไม่สลับไปสูตร analytic เงียบ ๆ
-  noise:
-    source: ns3
-  ns3:
-    ns3_root: auto              # หรือ path ที่ build ns-3 ไว้ เช่น /home/<user>/ns-3-dev (ตั้งผ่าน --set ก็ได้)
-    launcher: native            # HPC เป็น Linux: เรียก ./ns3 ตรง ๆ ไม่ผ่าน WSL
-    auto_install: true          # build cellsite-ns3 ครั้งแรก (ควร build ก่อนส่ง array job หลายงานพร้อมกัน)
-    timeout_s: 3600
+classical:
+  brute_force: {max_states: 50000000}   # HPC ไล่ได้มากขึ้น (ปรับตามเวลา/แรม)
+  milp: {time_limit_s: 3600}
+  sa_qubo: {sweeps: 5000, runs: 50}
+
+encoding:
+  verify_max_qubits: 26         # ไล่ทุก bitstring ตรวจ ground state (2^26 ≈ 67M ค่า)
 
 quantum:
   train:
@@ -19,5 +23,7 @@ quantum:
   sample:
     backend: numpy              # ผลจากเครื่องจำลองไว้เทียบกับเครื่องจริง
     fallback: numpy
+  backends:
+    numpy: {max_qubits: 30}     # เพิ่มได้ตามแรมของ node (ดูหัวไฟล์)
   resources:
     target: basis               # HPC ไม่เชื่อมต่อ IBM ; นับเกตบนเครื่องจริงทำในขั้น 2

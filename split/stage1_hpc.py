@@ -1,8 +1,8 @@
 """ขั้น 1 (รันบน HPC): ns-3 -> โจทย์ -> classical -> QUBO -> (ไม่บังคับ) train พารามิเตอร์ควอนตัมบนเครื่องจำลอง
 
-    python split/stage1_hpc.py -c configs/default.yaml -c split/configs/hpc.yaml
-    python split/stage1_hpc.py -c configs/examples/vienna_lte.yaml -c split/configs/hpc.yaml --quantum off
-    python split/stage1_hpc.py --set channel.model=3gpp_analytic --out results/split/test1
+    python split/stage1_hpc.py --from-stage0 results/split/<job> -c split/configs/hpc.yaml       # HPC ไม่มี ns-3
+    python split/stage1_hpc.py --from-stage0 <job dir> -c split/configs/hpc.yaml --quantum off
+    python split/stage1_hpc.py -c <โจทย์>.yaml -c split/configs/hpc_ns3.yaml -c split/configs/hpc.yaml   # HPC มี ns-3
 
 ทำเหมือนขั้น 1-6 และ 8 ของ run.py ทุกอย่าง (ใช้ฟังก์ชันชุดเดียวกันใน qcellopt/) แต่ไม่ติดต่อ IBM เลย
 ผล -> <job dir>/stage1_hpc/  (results.json, summary.csv, report.xlsx/md, ns3/, ... และ bundle.pkl)
@@ -16,8 +16,10 @@ import argparse
 import copy
 
 import common  # noqa: F401  (ตั้ง sys.path ให้ import qcellopt ได้)
-from common import (BUNDLE_NAME, STAGE1, load_cfg, new_job_dir, quantum_fingerprint, save_bundle, utf8_stdout,
-                    write_json)
+from pathlib import Path
+
+from common import (BUNDLE_NAME, NS3_BUNDLE_NAME, STAGE0, STAGE1, apply_stage1_overrides, find_file, job_dir_of,
+                    load_bundle, load_cfg, new_job_dir, quantum_fingerprint, save_bundle, utf8_stdout, write_json)
 
 import numpy as np
 import pandas as pd
@@ -38,8 +40,11 @@ def log(*a):
     print(*a, flush=True)
 
 
-def run_stage1(cfg, job_dir, quantum="sim", sim_backend="numpy", validate=True):
-    """คืน (res, bundle) และเขียนไฟล์ทั้งหมดลง job_dir/stage1_hpc"""
+def run_stage1(cfg, job_dir, quantum="sim", sim_backend="numpy", validate=True, stage0=None):
+    """คืน (res, bundle) และเขียนไฟล์ทั้งหมดลง job_dir/stage1_hpc
+
+    stage0 : dict จาก ns3_bundle.pkl (ขั้น 0) -> ใช้ net (เสา + gain + noise จาก ns-3) ที่คำนวณไว้แล้ว ไม่เรียก ns-3 ที่นี่
+    """
     run_dir = job_dir / STAGE1
     run_dir.mkdir(parents=True, exist_ok=True)
     timer = Timer()
@@ -49,10 +54,15 @@ def run_stage1(cfg, job_dir, quantum="sim", sim_backend="numpy", validate=True):
     dump_config(cfg, run_dir / "config_resolved.yaml")
 
     # 1-3 network / channel (ns-3) / problem ----------------------------------
-    with timer("1.network"):
-        net = build_network(cfg)
-    with timer("2.channel"):
-        compute_channel(cfg, net, run_dir)
+    if stage0 is not None:
+        net = stage0["net"]
+        res["stage0"] = dict(timing_s=stage0.get("timing_s"))
+        log(f"[stage0] ใช้เสา + gain + noise จากขั้น 0 ({net.meta.get('channel_model')}) — ไม่เรียก ns-3 ที่นี่")
+    else:
+        with timer("1.network"):
+            net = build_network(cfg)
+        with timer("2.channel"):
+            compute_channel(cfg, net, run_dir)
     with timer("3.problem"):
         problem = build_problem(cfg, net)
     res["channel"] = dict(model=net.meta.get("channel_model", cfg["channel"]["model"]),
@@ -150,7 +160,9 @@ def run_stage1(cfg, job_dir, quantum="sim", sim_backend="numpy", validate=True):
     # 9 บันทึก ---------------------------------------------------------------
     res["timing_s"] = timer.records
     bundle = dict(cfg=cfg, net=net, problem=problem, sols=sols, ref_method=ref.method if ref else None,
-                  res=to_jsonable(res), lte_done=cache.get("lte", {}), gain_compare=cache.get("gain_compare"),
+                  res=to_jsonable(res), gain_compare=cache.get("gain_compare"),
+                  # Path -> str: bundle ต้องเปิดได้ทั้ง Linux (HPC) และ Windows (WindowsPath/PosixPath unpickle ข้ามระบบไม่ได้)
+                  lte_done={k: (str(v[0]),) + tuple(v[1:]) for k, v in cache.get("lte", {}).items()},
                   quantum_params={k: np.asarray(o["params"]) for k, o in res["quantum"].items()},
                   quantum_fingerprint=quantum_fingerprint(cfg))
     save_bundle(bundle, run_dir / BUNDLE_NAME)
@@ -191,6 +203,19 @@ if __name__ == "__main__":
     ap.add_argument("--sim-backend", choices=list(SIM_BACKENDS), default="numpy",
                     help="ใช้ sample แทนเมื่อ config ตั้ง quantum.sample.backend = ibm")
     ap.add_argument("--no-validate", action="store_true", help="ไม่ตรวจคำตอบด้วย ns-3 LTE")
+    ap.add_argument("--from-stage0", default=None, metavar="JOB",
+                    help="ใช้ผลขั้น 0 (โฟลเดอร์งาน / stage0_ns3 / ns3_bundle.pkl) -> ไม่ต้องมี ns-3 บนเครื่องนี้ "
+                         "(config ตั้งต้น = ของขั้น 0, -c/--set แก้ network/channel/seed ไม่ได้, ไม่ตรวจด้วย ns-3)")
     a = ap.parse_args()
-    cfg = load_cfg(a.config, a.set)
-    run_stage1(cfg, new_job_dir(cfg, a.out), a.quantum, a.sim_backend, not a.no_validate)
+    if a.from_stage0:
+        p0 = find_file(a.from_stage0, NS3_BUNDLE_NAME, STAGE0)
+        s0 = load_bundle(p0)
+        cfg = apply_stage1_overrides(s0["cfg"], a.config, a.set)
+        job = Path(a.out) if a.out else job_dir_of(p0, STAGE0)
+        job.mkdir(parents=True, exist_ok=True)
+        if not a.no_validate:
+            print("[stage1] --from-stage0: ข้ามการตรวจด้วย ns-3 (ทำในขั้น 3 ด้วย --validate บนเครื่องที่มี ns-3)")
+        run_stage1(cfg, job, a.quantum, a.sim_backend, validate=False, stage0=s0)
+    else:
+        cfg = load_cfg(a.config, a.set)
+        run_stage1(cfg, new_job_dir(cfg, a.out), a.quantum, a.sim_backend, not a.no_validate)

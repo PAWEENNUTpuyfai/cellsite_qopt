@@ -2,7 +2,8 @@
 
 โฟลเดอร์งานหนึ่งชุด (job dir) หน้าตาแบบนี้
     results/split/<name>_<เวลา>/
-      stage1_hpc/   ขั้น 1 (HPC)  : ns-3 + classical + QUBO + (ไม่บังคับ) train พารามิเตอร์ควอนตัมบนเครื่องจำลอง
+      stage0_ns3/   ขั้น 0 (เครื่องที่มี ns-3, ไม่บังคับ): เสา + gain + noise จาก ns-3 -> ns3_bundle.pkl
+      stage1_hpc/   ขั้น 1 (HPC)  : [ns-3 ถ้าไม่มีขั้น 0] + classical + QUBO + (ไม่บังคับ) train พารามิเตอร์ควอนตัม
                      bundle.pkl  <- ไฟล์เดียวที่ต้องคัดลอกไปเครื่องที่ส่งงาน IBM
       stage2_ibm/   ขั้น 2 (IBM)  : sample วงจรบนเครื่องควอนตัมจริง (ใช้พารามิเตอร์จาก bundle.pkl)
       final/        ขั้น 3 (รวม)  : รวมผล + (ไม่บังคับ) ตรวจคำตอบของควอนตัมด้วย ns-3 LTE บน HPC
@@ -25,8 +26,11 @@ from qcellopt.config import deep_update, load_config, parse_override, resolve_pa
 from qcellopt.utils import to_jsonable  # noqa: E402
 
 BUNDLE_NAME = "bundle.pkl"
+NS3_BUNDLE_NAME = "ns3_bundle.pkl"
 BUNDLE_VERSION = 1
-STAGE1, STAGE2, FINAL = "stage1_hpc", "stage2_ibm", "final"
+STAGE0, STAGE1, STAGE2, FINAL = "stage0_ns3", "stage1_hpc", "stage2_ibm", "final"
+# ส่วนที่ขั้น 0 กำหนดแล้ว (เสา, จุดทดสอบ, gain, noise) — ขั้น 1 ที่อ่านผลขั้น 0 ห้ามแก้
+STAGE0_FIXED = ("network", "channel", "experiment.seed")
 # ส่วนของ config ที่ขั้น 2 แก้ได้ (ส่วนอื่นกำหนดโจทย์ — ถ้าเปลี่ยนต้องรันขั้น 1 ใหม่)
 STAGE2_EDITABLE = ("quantum", "experiment")
 
@@ -69,6 +73,50 @@ def apply_stage2_overrides(cfg, paths=(), overrides=()):
     return cfg
 
 
+def apply_stage1_overrides(cfg, paths=(), overrides=()):
+    """ขั้น 1 ที่อ่านผลขั้น 0: แก้ได้ทุกอย่าง (problem, classical, encoding, quantum, ...) ยกเว้น STAGE0_FIXED"""
+    def fixed(key):
+        return any(key == f or key.startswith(f + ".") or f.startswith(key + ".") for f in STAGE0_FIXED)
+
+    def walk(d, prefix=""):
+        for k, v in d.items():
+            key = prefix + k
+            if isinstance(v, dict) and any(f.startswith(key + ".") for f in STAGE0_FIXED):
+                yield from walk(v, key + ".")
+            else:
+                yield key
+
+    cfg = copy.deepcopy(cfg)
+    for p in paths or []:
+        with open(resolve_path(p), encoding="utf-8") as f:
+            upd = yaml.safe_load(f) or {}
+        bad = [k for k in walk(upd) if fixed(k)]
+        if bad:
+            raise SystemExit(f"{p}: มี {bad} ซึ่งขั้น 0 (ns-3) กำหนดแล้ว — เปลี่ยนส่วนนี้ต้องรันขั้น 0 ใหม่ "
+                             "(ใช้ config แยกสำหรับขั้น 1 ที่ไม่มี network/channel)")
+        deep_update(cfg, upd)
+    for ov in overrides or []:
+        k, v = parse_override(ov)
+        if fixed(k):
+            raise SystemExit(f"--set {k}: ขั้น 0 (ns-3) กำหนดแล้ว — เปลี่ยนส่วนนี้ต้องรันขั้น 0 ใหม่")
+        set_dotted(cfg, k, v)
+    return cfg
+
+
+def find_file(path, name, stage):
+    """รับได้ทั้ง path ของไฟล์, โฟลเดอร์ของขั้น หรือโฟลเดอร์งาน"""
+    p = Path(path)
+    for cand in (p, p / name, p / stage / name):
+        if cand.is_file():
+            return cand
+    raise SystemExit(f"ไม่พบ {name} ที่ {p} (ให้ระบุไฟล์ {name}, โฟลเดอร์ {stage} หรือโฟลเดอร์งาน)")
+
+
+def job_dir_of(bundle_path, stage):
+    bundle_path = Path(bundle_path)
+    return bundle_path.parent.parent if bundle_path.parent.name == stage else bundle_path.parent
+
+
 def new_job_dir(cfg, out=None):
     if out:
         d = Path(out)
@@ -81,11 +129,7 @@ def new_job_dir(cfg, out=None):
 
 def find_bundle(path):
     """รับได้ทั้ง path ของ bundle.pkl, โฟลเดอร์ stage1_hpc หรือโฟลเดอร์งาน (job dir)"""
-    p = Path(path)
-    for cand in (p, p / BUNDLE_NAME, p / STAGE1 / BUNDLE_NAME):
-        if cand.is_file():
-            return cand
-    raise SystemExit(f"ไม่พบ {BUNDLE_NAME} ที่ {p} (ให้ระบุไฟล์ bundle.pkl, โฟลเดอร์ {STAGE1} หรือโฟลเดอร์งาน)")
+    return find_file(path, BUNDLE_NAME, STAGE1)
 
 
 def save_bundle(bundle, path):

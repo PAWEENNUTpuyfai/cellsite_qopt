@@ -1,5 +1,6 @@
 #!/bin/bash
-# ขั้น 3 บน HPC: รวมผลขั้น 1 + 2 และจำลอง LTE ใน ns-3 ด้วยคำตอบที่ได้จากเครื่อง IBM
+# ขั้น 3 บน HPC — ใช้เฉพาะเมื่อ HPC มี ns-3 (แบบ B)
+# แบบ A (ns-3 อยู่บนเครื่อง Windows/WSL): รันบนเครื่องนั้นแทน  python split/stage3_merge.py <job dir> --validate
 #   (คัดลอกโฟลเดอร์ stage2_ibm กลับมาไว้ใน <job dir> ก่อน)
 #   sbatch --export=ALL,JOB=results/split/default_123456 split/hpc/stage3_validate.slurm
 #SBATCH --job-name=cellsite-stage3

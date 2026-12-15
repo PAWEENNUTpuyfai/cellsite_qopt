@@ -1,0 +1,11 @@
+# ใช้เฉพาะเมื่อ HPC ติดตั้ง ns-3 เอง (ไม่ผ่านขั้น 0): ซ้อนก่อน split/configs/hpc.yaml
+#   python split/stage1_hpc.py -c <โจทย์>.yaml -c split/configs/hpc_ns3.yaml -c split/configs/hpc.yaml
+channel:
+  fallback: null                # ต้องได้ gain จาก ns-3 จริง — ns-3 ใช้ไม่ได้ให้หยุด ไม่สลับไปสูตร analytic เงียบ ๆ
+  noise:
+    source: ns3
+  ns3:
+    ns3_root: auto              # หรือ path ที่ build ns-3 ไว้ เช่น /home/<user>/ns-3-dev
+    launcher: native            # HPC เป็น Linux: เรียก ./ns3 ตรง ๆ ไม่ผ่าน WSL
+    auto_install: true
+    timeout_s: 3600

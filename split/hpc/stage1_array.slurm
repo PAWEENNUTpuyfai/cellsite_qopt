@@ -1,17 +1,20 @@
 #!/bin/bash
-# ขั้น 1 หลายโจทย์พร้อมกันด้วย SLURM array: หนึ่งบรรทัดใน LIST = หนึ่งงาน
-#   LIST (ไฟล์ข้อความ) แต่ละบรรทัด:  <config.yaml> [--set ... --set ...]
-#     configs/default.yaml --set problem.sinr_target_db=3
-#     configs/default.yaml --set problem.sinr_target_db=6
-#     configs/examples/vienna_lte.yaml
+# ขั้น 1 หลายงานพร้อมกันด้วย SLURM array: หนึ่งบรรทัดใน LIST = อาร์กิวเมนต์ของ stage1_hpc.py หนึ่งงาน
+#   (split/configs/hpc.yaml ใส่ให้อัตโนมัติ)
+#   ตัวอย่าง LIST (แบบ A: ผลขั้น 0 หลายชุด / โจทย์เดียวกันหลายค่า):
+#     --from-stage0 results/split/vienna_20261215-101500
+#     --from-stage0 results/split/vienna_20261215-101500 --set problem.sinr_target_db=3 -o results/split/vienna_sinr3
+#     --from-stage0 results/split/shanghai_20261215-102000 --quantum off
+#   แบบ B (HPC มี ns-3; build ns-3 ให้เสร็จก่อนด้วย stage1.slurm หนึ่งครั้ง):
+#     -c configs/examples/vienna_lte.yaml -c split/configs/hpc_ns3.yaml --set channel.ns3.auto_install=false
 #   sbatch --array=1-3 --export=ALL,LIST=split/hpc/jobs.txt split/hpc/stage1_array.slurm
-# หมายเหตุ: build ns-3 ให้เสร็จก่อน (รัน stage1.slurm หนึ่งครั้ง) เพื่อไม่ให้หลายงาน build พร้อมกัน
+# หมายเหตุ: หลายบรรทัดที่ใช้ขั้น 0 ชุดเดียวกันต้องใส่ -o คนละโฟลเดอร์ ไม่งั้นเขียนทับ stage1_hpc/ เดียวกัน
 #SBATCH --job-name=cellsite-stage1-arr
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=8G
-#SBATCH --time=04:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=24:00:00
 #SBATCH --output=logs/%x_%A_%a.out
 ##SBATCH --partition=compute
 
@@ -23,10 +26,9 @@ export PYTHONUNBUFFERED=1
 : "${LIST:?ใส่ LIST=<ไฟล์รายการ> ผ่าน --export}"
 
 LINE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$LIST")
-read -r CFG REST <<< "$LINE"
-NS3_ROOT=${NS3_ROOT:-auto}
-OUT=results/split/$(basename "${CFG%.*}")_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}
-
-# auto_install=false: ใช้ ns-3 ที่ build ไว้แล้ว ไม่ build ซ้ำพร้อมกันหลายงาน
-python split/stage1_hpc.py -c "$CFG" -c split/configs/hpc.yaml \
-    --set channel.ns3.ns3_root="$NS3_ROOT" --set channel.ns3.auto_install=false -o "$OUT" $REST
+EXTRA_OUT=""
+if [[ "$LINE" != *"--from-stage0"* && "$LINE" != *" -o "* && "$LINE" != *"--out"* ]]; then
+    EXTRA_OUT="-o results/split/arr_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
+fi
+# shellcheck disable=SC2086
+eval python split/stage1_hpc.py $LINE -c split/configs/hpc.yaml $EXTRA_OUT
